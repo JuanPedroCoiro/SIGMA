@@ -4,6 +4,7 @@ import {
   tipoProblema,
   TIPOS_PROBLEMA,
 } from '../../../shared/api/problemDetail'
+import { CLAVE_INSTALACIONES } from '../../activos/hooks/useInstalaciones'
 import { CLAVE_RESUMEN_INICIO } from '../../pendientes/hooks/useResumenInicio'
 import {
   anularOrden,
@@ -12,9 +13,11 @@ import {
   iniciarOrden,
   listarFotosOrden,
   obtenerCargaPorCuadrilla,
+  observarOrden,
   obtenerOrden,
   pausarOrden,
   reanudarOrden,
+  validarOrden,
 } from '../api/ordenesApi'
 import type { FotoParaCierre } from '../fotosCierre'
 import type { DatosAsignacion, DatosCierre, DatosPausa, OrdenTrabajoDetalle } from '../types'
@@ -57,6 +60,32 @@ export function useAnularOrden(id: number) {
   const actualizar = useActualizarOrden(id)
   return useMutation({
     mutationFn: (motivo: string) => anularOrden(id, motivo),
+    onSuccess: actualizar,
+  })
+}
+
+/**
+ * HU-09: validar. Al aprobar, la OT sale de «Por validar» (que está bajo [CLAVE_ORDENES]) y entra
+ * al historial de la instalación.
+ */
+export function useValidarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: (aceptarSinFotos: boolean) => validarOrden(id, aceptarSinFotos),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: [CLAVE_INSTALACIONES] }),
+      ]),
+  })
+}
+
+/** HU-09 (4a): observar con motivo. La OT vuelve a la bandeja de la cuadrilla. */
+export function useObservarOrden(id: number) {
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: (motivo: string) => observarOrden(id, motivo),
     onSuccess: actualizar,
   })
 }

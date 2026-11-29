@@ -1,5 +1,5 @@
 // Reflejan los DTOs del backend (#43); se escriben a mano hasta tener el OpenAPI.
-import type { EstadoOT, MotivoPausa, Prioridad, TipoOT } from '../ot/types'
+import type { EstadoOT, MotivoPausa, Observacion, Prioridad, TipoOT } from '../ot/types'
 
 export const CRITERIOS_ORDEN = ['VENCIMIENTO', 'PRIORIDAD', 'CREACION'] as const
 
@@ -89,6 +89,8 @@ export type OrdenDeMiCuadrilla = {
   instalacion: InstalacionDeMiOt
   /** null si no está en pausa. */
   pausa: { motivo: MotivoPausa; detalle: string | null; inicio: string } | null
+  /** La última observación de la Jefatura, si la OT volvió observada (HU-09); null si nunca. */
+  observacion: Observacion | null
 }
 
 export type InstalacionDeMiOt = {
@@ -123,4 +125,29 @@ export type MiCuadrilla = {
   otsEnCurso: number
   /** Las cuadrillas activas, por nombre (incluye la actual). */
   activas: { id: number; nombre: string; zona: string | null }[]
+}
+
+/**
+ * Un elemento de GET /api/v1/pendientes/por-validar (HU-09, CU-5 paso 1): una OT cerrada
+ * técnicamente que espera la validación de la Jefatura.
+ */
+export type OrdenPorValidar = {
+  id: number
+  numero: string
+  tipo: TipoOT
+  /** null en las preventivas. */
+  prioridad: Prioridad | null
+  /** null en las preventivas. */
+  numeroIncidente: string | null
+  codigoInstalacion: string
+  nombreInstalacion: string
+  /** null si quedó sin cuadrilla. */
+  nombreCuadrilla: string | null
+  cerradaEn: string
+  /** null = «SLA sin definir» (o preventiva). */
+  fechaLimite: string | null
+  /** Si cerró dentro del plazo; null si no tiene SLA. */
+  cerradaEnPlazo: boolean | null
+  /** Volvió a cerrarse después de una observación. */
+  yaObservada: boolean
 }

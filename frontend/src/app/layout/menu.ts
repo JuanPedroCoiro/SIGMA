@@ -11,6 +11,7 @@ export type OpcionMenu = {
 export const opcionesMenu: OpcionMenu[] = [
   { ruta: '/', etiqueta: 'Inicio' },
   { ruta: '/pendientes', etiqueta: 'Pendientes', roles: ['JEFATURA', 'OPERADOR'] },
+  { ruta: '/por-validar', etiqueta: 'Por validar', roles: ['JEFATURA'] },
   { ruta: '/mis-ots', etiqueta: 'Mis OTs', roles: ['TECNICO'] },
   {
     ruta: '/incidentes/nuevo',

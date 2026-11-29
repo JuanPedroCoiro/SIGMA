@@ -4,6 +4,7 @@ import type {
   EstadoOT,
   MomentoFoto,
   MotivoPausa,
+  Observacion,
   OrigenIncidente,
   PausaOT,
   Prioridad,
@@ -81,6 +82,10 @@ export type OrdenSimulada = {
   /** Anulación, para el historial (HU-10). En el backend la fecha es modificado_en. */
   motivoAnulacion?: string
   anuladaEn?: string
+  /** La última observación de la Jefatura (HU-09); sin observar, no está o es null. */
+  observacion?: Observacion | null
+  /** Cuándo se validó (HU-09); sin validar, no está o es null. */
+  validadaEn?: string | null
 }
 
 export type CierreSimulado = CierreTecnico & { idOperacion: string }
@@ -133,8 +138,9 @@ type Base = {
 // categorías de falla e instalación sin regla de SLA (#40). v5: detalle de OT con instalación,
 // cuadrilla e incidente (#57). v6: fotos del incidente (#71). v7: inicio y cierre técnico, y
 // dirección de la instalación (HU-07). v8: tipo y activa de la instalación (HU-10, #92). v9: OTs
-// terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92).
-const CLAVE_ALMACEN = 'sigma.apiSimulada.v9'
+// terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92). v10:
+// observación y fecha de validación de la OT (HU-09, #91).
+const CLAVE_ALMACEN = 'sigma.apiSimulada.v10'
 
 const NOMBRES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fabián', 'Gabriela', 'Hernán']
 const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Duarte']

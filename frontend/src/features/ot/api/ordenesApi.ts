@@ -36,6 +36,27 @@ export async function anularOrden(id: number, motivo: string): Promise<OrdenTrab
   return res.data
 }
 
+/**
+ * HU-09 (CU-5), solo la Jefatura: Cerrada técnica → Validada. Si al último cierre le falta la foto
+ * Antes o la Después, 409 fotos-faltantes con `momentosFaltantes`; con `aceptarSinFotos` se valida
+ * igual (3a).
+ */
+export async function validarOrden(
+  id: number,
+  aceptarSinFotos: boolean,
+): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/validar`, {
+    aceptarSinFotos,
+  })
+  return res.data
+}
+
+/** HU-09 (CU-5 4a), solo la Jefatura: vuelve a Asignada, a la misma cuadrilla, con el motivo. */
+export async function observarOrden(id: number, motivo: string): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/observar`, { motivo })
+  return res.data
+}
+
 /** HU-05, solo la Jefatura. Todas o ninguna; responde las OTs actualizadas. */
 export async function asignarOrdenes(datos: DatosAsignacion): Promise<OrdenTrabajoDetalle[]> {
   const res = await cliente.post<OrdenTrabajoDetalle[]>('/ordenes/asignar', datos)

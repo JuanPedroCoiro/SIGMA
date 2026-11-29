@@ -8,7 +8,9 @@ import {
   obtenerFichaInstalacion,
 } from '../api/instalacionesApi'
 
-const CLAVE = 'instalaciones'
+/** Clave de las consultas de instalaciones: validar una OT (HU-09) recarga la ficha y el historial. */
+export const CLAVE_INSTALACIONES = 'instalaciones'
+const CLAVE = CLAVE_INSTALACIONES
 const ORDEN = 'codigo,asc'
 
 /** Mínimo de caracteres para buscar: con menos, coincidirían casi todas. */

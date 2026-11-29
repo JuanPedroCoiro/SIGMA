@@ -70,7 +70,7 @@ export type IncidenteDeOT = {
 
 /**
  * GET /api/v1/ordenes/{id}, y la respuesta de pausar, reanudar, anular y asignar (#57), iniciar y
- * cerrar (HU-07).
+ * cerrar (HU-07), y validar u observar (HU-09).
  */
 export type OrdenTrabajoDetalle = {
   id: number
@@ -97,7 +97,30 @@ export type OrdenTrabajoDetalle = {
   iniciadaEn: string | null
   /** El último cierre técnico (HU-07); null si nunca se cerró. */
   cierre: CierreTecnico | null
+  /**
+   * Si el último cierre fue dentro de la fecha límite (HU-09, CU-5): se mide con la fecha del cierre
+   * técnico, no con la de validación. null si nunca se cerró o no tiene SLA.
+   */
+  cerradaEnPlazo: boolean | null
+  /** La última observación de la Jefatura (HU-09, CU-5 4a); null si nunca se observó. */
+  observacion: Observacion | null
+  /** Cuándo la aprobó la Jefatura (HU-09); null si no se validó. */
+  validadaEn: string | null
+  /**
+   * Solo mientras está Cerrada técnicamente: los momentos obligatorios (Antes y Después) sin foto en
+   * el último cierre (CU-5 3a). Vacía en cualquier otro estado.
+   */
+  fotosFaltantes: MomentoFoto[]
 }
+
+/** Una observación de la Jefatura al validar (HU-09, CU-5 4a): qué tiene que corregir la cuadrilla. */
+export type Observacion = {
+  motivo: string
+  observadaEn: string
+}
+
+/** Largo máximo del motivo de una observación (OrdenTrabajo.LARGO_MAXIMO_OBSERVACION). */
+export const LARGO_MAXIMO_OBSERVACION = 500
 
 /** El cierre técnico de la OT, como lo devuelve OrdenTrabajoDetalle.Cierre. */
 export type CierreTecnico = {
