@@ -14,7 +14,8 @@ import java.time.LocalDate;
  * {@code pausa}, si no está en pausa. {@code estadoAnteriorPausa} solo en EN_PAUSA. La dirección,
  * la ruta y las coordenadas de la instalación son para abrir el mapa desde el celular. {@code
  * observacion}: la última de la Jefatura, si la OT volvió observada (HU-09); null si nunca se
- * observó.
+ * observó. También es la fila de las pendientes sin asignar (HU-20): sin cuadrilla ni fecha de
+ * ejecución.
  */
 public record OrdenDeMiCuadrilla(
     Long id,
