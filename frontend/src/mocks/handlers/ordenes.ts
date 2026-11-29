@@ -11,7 +11,13 @@ import { TIPOS_PROBLEMA, type ErrorCampo } from '../../shared/api/problemDetail'
 import { MAXIMO_FOTOS_CIERRE } from '../../features/ot/fotosCierre'
 import { MOMENTOS_FOTO, type DatosCierre, type MomentoFoto } from '../../features/ot/types'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
-import { base, guardarBase, type OrdenSimulada, type PausaSimulada } from '../datos'
+import {
+  base,
+  guardarBase,
+  type OrdenSimulada,
+  type PausaSimulada,
+  type UsuarioSimulado,
+} from '../datos'
 import {
   exigirJefatura,
   problema,
@@ -71,12 +77,27 @@ function incidenteDe(orden: OrdenSimulada): IncidenteDeOT | null {
   }
 }
 
+const CERRADAS = ['CERRADA_TECNICA', 'VALIDADA', 'ANULADA']
+
+/**
+ * Como OrdenTrabajo.estaVencida: tiene fecha límite, sigue abierta y ya la pasó. En pausa por un
+ * tercero no vence. La usan el detalle y la ficha de la instalación (HU-10).
+ */
+export function estaVencida(orden: OrdenSimulada, ahora: number = Date.now()) {
+  const abierta = orden.pausas.find((p) => p.fin === null)
+  return (
+    !CERRADAS.includes(orden.estado) &&
+    abierta?.motivo !== 'TERCERO' &&
+    orden.fechaLimite !== null &&
+    new Date(orden.fechaLimite).getTime() < ahora
+  )
+}
+
 /** La OT como la devuelve OrdenTrabajoDetalle, con lo que se calcula al consultarla (#57). */
 function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
   const ahora = Date.now()
   const abierta = orden.pausas.find((p) => p.fin === null) ?? null
-  const enPausaPorTercero = abierta?.motivo === 'TERCERO'
-  const cerrada = ['CERRADA_TECNICA', 'VALIDADA', 'ANULADA'].includes(orden.estado)
+  const cerrada = CERRADAS.includes(orden.estado)
   const enPausaMinutos: Partial<Record<MotivoPausa, number>> = {}
   for (const pausa of orden.pausas) {
     const duracion = minutos(pausa.inicio, pausa.fin ? new Date(pausa.fin).getTime() : ahora)
@@ -102,11 +123,7 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     inicioSla: orden.inicioSla,
     fechaLimite: orden.fechaLimite,
     slaDefinido: orden.fechaLimite !== null,
-    vencida:
-      !cerrada &&
-      !enPausaPorTercero &&
-      orden.fechaLimite !== null &&
-      new Date(orden.fechaLimite).getTime() < ahora,
+    vencida: estaVencida(orden, ahora),
     pausaAbierta: abierta && conNombres(abierta),
     tiempos: cerrada
       ? null
@@ -122,8 +139,25 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
   }
 }
 
-/** 401, 403 o 404 como el backend; si puede seguir, la OT. */
-function buscarAccesible(id: string | readonly string[] | undefined) {
+/**
+ * Como AccesoOt: Operador y Jefatura ven y operan cualquier OT. Un técnico opera solo las de su
+ * cuadrilla; para ver, además, cualquier OT terminada (historial del cruce, HU-10).
+ */
+export function puedeVerOrden(usuario: UsuarioSimulado, orden: OrdenSimulada) {
+  return (
+    usuario.rol !== 'TECNICO' || CERRADAS.includes(orden.estado) || esDeSuCuadrilla(usuario, orden)
+  )
+}
+
+function esDeSuCuadrilla(usuario: UsuarioSimulado, orden: OrdenSimulada) {
+  return orden.idCuadrilla !== null && orden.idCuadrilla === usuario.idCuadrilla
+}
+
+/**
+ * 401, 403 o 404 como el backend; si puede seguir, la OT. `para` es «ver» (detalle y fotos) u
+ * «operar» (pausar y reanudar: solo su cuadrilla, aunque esté terminada).
+ */
+function buscarAccesible(id: string | readonly string[] | undefined, para: 'ver' | 'operar') {
   const usuario = usuarioEnSesion()
   if (!usuario) return { rechazo: sinSesion() }
   if (!ROLES.includes(usuario.rol)) return { rechazo: sinPermiso() }
@@ -133,9 +167,11 @@ function buscarAccesible(id: string | readonly string[] | undefined) {
       rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
     }
   }
-  if (usuario.rol === 'TECNICO' && orden.idCuadrilla !== usuario.idCuadrilla) {
-    return { rechazo: sinPermiso() }
-  }
+  const permitido =
+    para === 'ver'
+      ? puedeVerOrden(usuario, orden)
+      : usuario.rol !== 'TECNICO' || esDeSuCuadrilla(usuario, orden)
+  if (!permitido) return { rechazo: sinPermiso() }
   return { orden, usuario }
 }
 
@@ -292,14 +328,14 @@ export const handlersOrdenes = [
   }),
 
   http.get('/api/v1/ordenes/:id', ({ params }) => {
-    const { rechazo, orden } = buscarAccesible(params.id)
+    const { rechazo, orden } = buscarAccesible(params.id, 'ver')
     if (rechazo) return rechazo
     return HttpResponse.json(respuesta(orden))
   }),
 
   // Fotos del cierre técnico (#90), como FotosOtController: quien puede ver la OT.
   http.get('/api/v1/ordenes/:id/fotos', ({ params }) => {
-    const { rechazo, orden } = buscarAccesible(params.id)
+    const { rechazo, orden } = buscarAccesible(params.id, 'ver')
     if (rechazo) return rechazo
     return HttpResponse.json(
       base.fotosCierre
@@ -312,7 +348,7 @@ export const handlersOrdenes = [
   }),
 
   http.get('/api/v1/ordenes/:id/fotos/:idFoto', ({ params }) => {
-    const { rechazo, orden } = buscarAccesible(params.id)
+    const { rechazo, orden } = buscarAccesible(params.id, 'ver')
     if (rechazo) return rechazo
     const existe = base.fotosCierre.some(
       (foto) => foto.id === Number(params.idFoto) && foto.idOrdenTrabajo === orden.id,
@@ -327,7 +363,7 @@ export const handlersOrdenes = [
   }),
 
   http.post('/api/v1/ordenes/:id/pausar', async ({ params, request }) => {
-    const { rechazo, orden, usuario } = buscarAccesible(params.id)
+    const { rechazo, orden, usuario } = buscarAccesible(params.id, 'operar')
     if (rechazo) return rechazo
     const datos = (await request.json()) as DatosPausa
     if (!datos.motivo) {
@@ -360,7 +396,7 @@ export const handlersOrdenes = [
   }),
 
   http.post('/api/v1/ordenes/:id/reanudar', ({ params }) => {
-    const { rechazo, orden, usuario } = buscarAccesible(params.id)
+    const { rechazo, orden, usuario } = buscarAccesible(params.id, 'operar')
     if (rechazo) return rechazo
     const pausa = orden.pausas.find((p) => p.fin === null)
     if (orden.estado !== 'EN_PAUSA' || !pausa) return transicionInvalida('reanudar', orden)
@@ -497,6 +533,8 @@ export const handlersOrdenes = [
     }
     orden.estado = 'ANULADA'
     orden.estadoAnteriorPausa = null
+    orden.motivoAnulacion = motivo.trim()
+    orden.anuladaEn = new Date().toISOString()
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),

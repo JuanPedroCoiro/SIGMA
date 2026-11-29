@@ -3,7 +3,9 @@ import {
   buscarInstalaciones,
   importarInstalaciones,
   listarInstalaciones,
+  listarHistorialInstalacion,
   listarInstalacionesMapa,
+  obtenerFichaInstalacion,
 } from '../api/instalacionesApi'
 
 const CLAVE = 'instalaciones'
@@ -38,6 +40,23 @@ export function useInstalacionesMapa() {
     queryKey: [CLAVE, 'mapa'],
     queryFn: listarInstalacionesMapa,
     staleTime: 5 * 60 * 1000,
+  })
+}
+
+/** Ficha de la instalación (HU-10): las OTs en curso cambian, así que no se reusa como el mapa. */
+export function useFichaInstalacion(id: number) {
+  return useQuery({
+    queryKey: [CLAVE, 'ficha', id],
+    queryFn: () => obtenerFichaInstalacion(id),
+  })
+}
+
+/** Historial paginado (HU-10, CU-8). Mantiene la página anterior a la vista mientras carga. */
+export function useHistorialInstalacion(id: number, pagina: number) {
+  return useQuery({
+    queryKey: [CLAVE, 'historial', id, pagina],
+    queryFn: () => listarHistorialInstalacion(id, { page: pagina }),
+    placeholderData: keepPreviousData,
   })
 }
 

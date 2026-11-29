@@ -2,6 +2,7 @@ package com.ciemsa.sigma.ot.domain;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -14,7 +15,7 @@ public enum EstadoOT {
   PENDIENTE {
     @Override
     void asignar(OrdenTrabajo ot, Long idCuadrilla, LocalDate fechaEjecucion, Instant ahora) {
-      ot.registrarAsignacion(idCuadrilla, fechaEjecucion, ahora); // asignar o tomar
+      ot.registrarAsignacion(idCuadrilla, fechaEjecucion, ahora); // asignar
       ot.cambiarEstado(ASIGNADA, ahora);
     }
 
@@ -110,12 +111,15 @@ public enum EstadoOT {
   CERRADA_TECNICA {
     @Override
     void validar(OrdenTrabajo ot, Instant ahora) {
+      ot.registrarValidacion(ahora);
       ot.cambiarEstado(VALIDADA, ahora);
     }
 
+    /** Vuelve a la misma cuadrilla (CU-5 4a); el motivo se valida antes de cambiar el estado. */
     @Override
-    void observar(OrdenTrabajo ot, Instant ahora) {
-      ot.cambiarEstado(ASIGNADA, ahora); // vuelve a la misma cuadrilla
+    void observar(OrdenTrabajo ot, String motivo, Instant ahora) {
+      ot.registrarObservacion(motivo, ahora);
+      ot.cambiarEstado(ASIGNADA, ahora);
     }
 
     @Override
@@ -129,12 +133,28 @@ public enum EstadoOT {
       return false;
     }
   },
+  /**
+   * Estado final: no admite ninguna operación, así que nada vuelve a modificar la fila y su {@code
+   * modificado_en} es la fecha de anulación (historial de la instalación, HU-10; lo verifica
+   * AnulacionFechaTest). Si alguna operación llegara a tocar una anulada, hace falta {@code
+   * anulada_en} con su migración.
+   */
   ANULADA {
     @Override
     public boolean estaAbierta() {
       return false;
     }
   };
+
+  /**
+   * Las abiertas, que todavía requieren acción: el tablero de pendientes (CU-9) y las OTs en curso
+   * de la ficha de la instalación (HU-10). Son las que {@link #estaAbierta()} da por abiertas.
+   */
+  public static final List<EstadoOT> EN_CURSO = List.of(PENDIENTE, ASIGNADA, EN_PROCESO, EN_PAUSA);
+
+  /** Las que ya no están en curso: el historial de la instalación (HU-10, CU-8). */
+  public static final List<EstadoOT> ESTADOS_HISTORIAL =
+      List.of(CERRADA_TECNICA, VALIDADA, ANULADA);
 
   /** Si la OT sigue pendiente de resolución: solo una OT abierta puede vencer. */
   public boolean estaAbierta() {
@@ -179,7 +199,7 @@ public enum EstadoOT {
     throw new TransicionInvalidaException(this, "validar");
   }
 
-  void observar(OrdenTrabajo ot, Instant ahora) {
+  void observar(OrdenTrabajo ot, String motivo, Instant ahora) {
     throw new TransicionInvalidaException(this, "observar");
   }
 

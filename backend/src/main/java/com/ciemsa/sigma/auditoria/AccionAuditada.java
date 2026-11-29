@@ -13,11 +13,14 @@ public enum AccionAuditada {
   PAUSA,
   REANUDACION,
   LIBERACION,
+  OBSERVACION,
   ANULACION,
   // Usuario y cuadrilla
   ALTA,
   MODIFICACION,
   RESTABLECIMIENTO_CONTRASENA,
   DESACTIVACION,
-  ACTIVACION
+  ACTIVACION,
+  // Usuario: el técnico se cambia de cuadrilla (HU-20)
+  CAMBIO_CUADRILLA
 }
