@@ -96,3 +96,15 @@ export async function listarFotosOrden(id: number): Promise<FotoCierre[]> {
   const res = await cliente.get<FotoCierre[]>(`/ordenes/${id}/fotos`)
   return res.data
 }
+
+/** HU-20 (CU-2 1a), solo el Técnico: Pendiente → Asignada a su cuadrilla, con la fecha de hoy. */
+export async function tomarOrden(id: number): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/tomar`)
+  return res.data
+}
+
+/** HU-20, solo la cuadrilla que la tiene: Asignada o En proceso → Pendiente sin asignar. */
+export async function liberarOrden(id: number): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/liberar`)
+  return res.data
+}

@@ -53,7 +53,8 @@
   gap: 0.5rem;
 }
 
-.tarjeta-mi-ot-encabezado h2 {
+.tarjeta-mi-ot-encabezado h2,
+.tarjeta-mi-ot-encabezado h3 {
   margin: 0;
   font-size: 1.25rem;
 }
@@ -121,4 +122,18 @@
   align-items: center;
   justify-content: center;
   text-decoration: none;
+}
+
+/* Pendientes sin asignar que el técnico puede tomar (HU-20). */
+.mis-ots-sin-asignar {
+  margin-top: 2rem;
+}
+
+.mis-ots-sin-asignar h2 {
+  margin-bottom: 0.25rem;
+}
+
+.mis-ots-ayuda {
+  margin: 0;
+  color: var(--texto-suave);
 }

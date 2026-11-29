@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Paginacion } from '../../../shared/components/Paginacion'
 import { usePaginado } from '../../../shared/hooks/usePaginado'
 import { CambiarCuadrillaDialogo } from '../components/CambiarCuadrillaDialogo'
+import { SeccionPendientesSinAsignar } from '../components/SeccionPendientesSinAsignar'
 import { TarjetaMiOt } from '../components/TarjetaMiOt'
 import { useMiCuadrilla } from '../hooks/useMiCuadrilla'
 import { useMisOts } from '../hooks/useMisOts'
@@ -10,14 +12,18 @@ import './MisOtsPage.css'
 /**
  * Bandeja «Mis OTs» del técnico (CU-3, HU-07), pensada para el celular: las OTs Asignada, En
  * proceso y En pausa de su cuadrilla, por fecha de ejecución y vencimiento. Desde acá se cambia de
- * cuadrilla (HU-20).
+ * cuadrilla y se toman las pendientes sin asignar (HU-20).
  */
 export function MisOtsPage() {
   const { pagina, irAPagina } = usePaginado()
   const misOts = useMisOts(pagina)
   const miCuadrilla = useMiCuadrilla()
   const [cambiando, setCambiando] = useState(false)
-  const [mensaje, setMensaje] = useState<string | null>(null)
+  // El aviso con el que se llega desde otra pantalla, por ejemplo al liberar una OT (HU-20).
+  const location = useLocation()
+  const [mensaje, setMensaje] = useState<string | null>(
+    (location.state as { mensaje?: string } | null)?.mensaje ?? null,
+  )
 
   return (
     <section className="mis-ots">
@@ -62,7 +68,10 @@ export function MisOtsPage() {
           No se pudieron cargar tus OTs. Volvé a intentar en unos minutos.
         </p>
       ) : misOts.data.contenido.length === 0 ? (
-        <p>No tenés OTs asignadas. Cuando la Jefatura le asigne una a tu cuadrilla, aparece acá.</p>
+        <p>
+          No tenés OTs asignadas. Cuando la Jefatura le asigne una a tu cuadrilla, o tomes una de
+          las pendientes sin asignar, aparece acá.
+        </p>
       ) : (
         <>
           <ul className="mis-ots-lista" aria-label="OTs de tu cuadrilla">
@@ -78,6 +87,8 @@ export function MisOtsPage() {
           />
         </>
       )}
+
+      <SeccionPendientesSinAsignar sinCuadrilla={miCuadrilla.data?.actual === null} />
     </section>
   )
 }

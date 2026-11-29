@@ -6,7 +6,7 @@ import { sinPermiso, sinSesion, usuarioEnSesion } from '../problemas'
 
 // Bandeja «Mis OTs» (HU-07), como MisOtsService: solo el Técnico, las OTs de su cuadrilla que tiene
 // entre manos. Una OT anulada, reasignada o cerrada deja de figurar porque cambia su estado o su
-// cuadrilla.
+// cuadrilla. También las pendientes sin asignar que puede tomar (HU-20).
 
 const ESTADOS = ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 const TAMANIO_POR_DEFECTO = 20
@@ -66,10 +66,9 @@ const grupoVencimiento = (orden: OrdenSimulada) =>
       ? 2
       : 0
 
-/** Por fecha de ejecución (las atrasadas primero), por vencimiento y por creación. */
-function porFechaYVencimiento(a: OrdenSimulada, b: OrdenSimulada) {
+/** Por vencimiento y por creación: las sin asignar no tienen fecha de ejecución (HU-20). */
+function porVencimiento(a: OrdenSimulada, b: OrdenSimulada) {
   return (
-    nullsAlFinal(a.fechaEjecucion, b.fechaEjecucion) ||
     grupoVencimiento(a) - grupoVencimiento(b) ||
     nullsAlFinal(a.fechaLimite, b.fechaLimite) ||
     a.creadaEn.localeCompare(b.creadaEn) ||
@@ -77,33 +76,59 @@ function porFechaYVencimiento(a: OrdenSimulada, b: OrdenSimulada) {
   )
 }
 
-export const handlersMisOts = [
-  http.get('/api/v1/mis-ots', ({ request }) => {
-    const usuario = usuarioEnSesion()
-    if (!usuario) return sinSesion()
-    if (usuario.rol !== 'TECNICO') return sinPermiso()
+/** Por fecha de ejecución (las atrasadas primero), por vencimiento y por creación. */
+function porFechaYVencimiento(a: OrdenSimulada, b: OrdenSimulada) {
+  return nullsAlFinal(a.fechaEjecucion, b.fechaEjecucion) || porVencimiento(a, b)
+}
 
-    const parametros = new URL(request.url).searchParams
-    const pagina = Math.max(0, Number(parametros.get('page') ?? 0) || 0)
-    const tamanio = Math.min(
-      TAMANIO_MAXIMO,
-      Math.max(1, Number(parametros.get('size') ?? TAMANIO_POR_DEFECTO) || TAMANIO_POR_DEFECTO),
-    )
-    // Un técnico sin cuadrilla recibe la página vacía.
-    const filas =
-      usuario.idCuadrilla === null
-        ? []
-        : base.ordenes
-            .filter((o) => o.idCuadrilla === usuario.idCuadrilla && ESTADOS.includes(o.estado))
-            .sort(porFechaYVencimiento)
-            .map(aFila)
-    const respuesta: PageResponse<OrdenDeMiCuadrilla> = {
-      contenido: filas.slice(pagina * tamanio, (pagina + 1) * tamanio),
-      pagina,
-      tamanio,
-      totalElementos: filas.length,
-      totalPaginas: Math.ceil(filas.length / tamanio),
-    }
-    return HttpResponse.json(respuesta)
-  }),
+/**
+ * Solo el Técnico. Un técnico sin cuadrilla recibe la página vacía, en las dos listas: sin
+ * cuadrilla tampoco puede tomar.
+ */
+function listar(
+  request: Request,
+  incluir: (orden: OrdenSimulada, idCuadrilla: number) => boolean,
+  orden: (a: OrdenSimulada, b: OrdenSimulada) => number,
+) {
+  const usuario = usuarioEnSesion()
+  if (!usuario) return sinSesion()
+  if (usuario.rol !== 'TECNICO') return sinPermiso()
+
+  const parametros = new URL(request.url).searchParams
+  const pagina = Math.max(0, Number(parametros.get('page') ?? 0) || 0)
+  const tamanio = Math.min(
+    TAMANIO_MAXIMO,
+    Math.max(1, Number(parametros.get('size') ?? TAMANIO_POR_DEFECTO) || TAMANIO_POR_DEFECTO),
+  )
+  const idCuadrilla = usuario.idCuadrilla
+  const filas =
+    idCuadrilla === null
+      ? []
+      : base.ordenes
+          .filter((o) => incluir(o, idCuadrilla))
+          .sort(orden)
+          .map(aFila)
+  const respuesta: PageResponse<OrdenDeMiCuadrilla> = {
+    contenido: filas.slice(pagina * tamanio, (pagina + 1) * tamanio),
+    pagina,
+    tamanio,
+    totalElementos: filas.length,
+    totalPaginas: Math.ceil(filas.length / tamanio),
+  }
+  return HttpResponse.json(respuesta)
+}
+
+export const handlersMisOts = [
+  http.get('/api/v1/mis-ots', ({ request }) =>
+    listar(
+      request,
+      (o, idCuadrilla) => o.idCuadrilla === idCuadrilla && ESTADOS.includes(o.estado),
+      porFechaYVencimiento,
+    ),
+  ),
+
+  // HU-20: solo PENDIENTE sin cuadrilla (una pendiente en pausa no se toma).
+  http.get('/api/v1/mis-ots/pendientes-sin-asignar', ({ request }) =>
+    listar(request, (o) => o.idCuadrilla === null && o.estado === 'PENDIENTE', porVencimiento),
+  ),
 ]

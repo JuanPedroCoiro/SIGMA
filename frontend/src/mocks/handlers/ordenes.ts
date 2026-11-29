@@ -6,6 +6,7 @@ import {
   type MotivoPausa,
   type OrdenTrabajoDetalle,
   type PausaOT,
+  type TramoOT,
 } from '../../features/ot/types'
 import { TIPOS_PROBLEMA, type ErrorCampo } from '../../shared/api/problemDetail'
 import { MAXIMO_FOTOS_CIERRE } from '../../features/ot/fotosCierre'
@@ -59,6 +60,25 @@ function conNombres(pausa: PausaSimulada): PausaOT {
     nombreUsuarioReanudacion:
       pausa.idUsuarioReanudacion === null ? null : nombreUsuario(pausa.idUsuarioReanudacion),
   }
+}
+
+/** Los tramos con el nombre de la cuadrilla (DetalleOt.Tramo), del más viejo al más nuevo. */
+function tramosDe(orden: OrdenSimulada): TramoOT[] {
+  return (orden.tramos ?? []).map((tramo) => ({
+    ...tramo,
+    nombreCuadrilla: base.cuadrillas.find((c) => c.id === tramo.idCuadrilla)?.nombre ?? '',
+  }))
+}
+
+/** Como OrdenTrabajo: al asignar o tomar se abre el tramo de la cuadrilla nueva. */
+function abrirTramo(orden: OrdenSimulada, idCuadrilla: number, ahora: string) {
+  orden.tramos = [...(orden.tramos ?? []), { idCuadrilla, desde: ahora, hasta: null }]
+}
+
+/** Al reasignar o liberar se cierra el tramo abierto, si hay. */
+function cerrarTramo(orden: OrdenSimulada, ahora: string) {
+  const abierto = orden.tramos?.find((t) => t.hasta === null)
+  if (abierto) abierto.hasta = ahora
 }
 
 /** El incidente que originó la OT, con el nombre de la categoría (DetalleOt.Incidente). */
@@ -140,6 +160,7 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     observacion: orden.observacion ?? null,
     validadaEn: orden.validadaEn ?? null,
     fotosFaltantes: orden.estado === 'CERRADA_TECNICA' ? fotosFaltantes(orden) : [],
+    tramos: tramosDe(orden),
   }
 }
 
@@ -365,7 +386,12 @@ export const handlersOrdenes = [
         `${noAsignable.numero}: No se puede asignar una OT en estado ${noAsignable.estado}.`,
       )
     }
+    const ahora = new Date().toISOString()
     for (const orden of ordenes) {
+      if (orden.idCuadrilla !== cuadrilla.id) {
+        cerrarTramo(orden, ahora)
+        abrirTramo(orden, cuadrilla.id, ahora)
+      }
       orden.estado = 'ASIGNADA'
       orden.idCuadrilla = cuadrilla.id
       orden.fechaEjecucion = fechaEjecucion
@@ -593,6 +619,48 @@ export const handlersOrdenes = [
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('observar', orden)
     orden.estado = 'ASIGNADA'
     orden.observacion = { motivo: motivo.trim(), observadaEn: new Date().toISOString() }
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-20 (CU-2 1a), como TomaOtController: solo el Técnico. Tomar no pasa por el acceso a la OT
+  // (una pendiente no es de ninguna cuadrilla); si ya no está pendiente, 400 con estadoActual.
+  http.post('/api/v1/ordenes/:id/tomar', ({ params }) => {
+    const rechazoRol = rechazoNoTecnico()
+    if (rechazoRol) return rechazoRol
+    const usuario = usuarioEnSesion()!
+    if (usuario.idCuadrilla === null) {
+      return reglaNegocio(
+        'No integrás ninguna cuadrilla: pedile a la Jefatura que te asigne a una.',
+      )
+    }
+    const orden = base.ordenes.find((o) => o.id === Number(params.id))
+    if (!orden) {
+      return problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.')
+    }
+    if (orden.estado !== 'PENDIENTE') return transicionInvalida('tomar', orden)
+    orden.estado = 'ASIGNADA'
+    orden.idCuadrilla = usuario.idCuadrilla
+    orden.fechaEjecucion = hoyEnMontevideo()
+    abrirTramo(orden, usuario.idCuadrilla, new Date().toISOString())
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-20: solo la cuadrilla que la tiene (403 si no, también si está pendiente), Asignada o En
+  // proceso. Vuelve a Pendiente sin asignar; la hora de inicio se conserva, como en el backend.
+  http.post('/api/v1/ordenes/:id/liberar', ({ params }) => {
+    const rechazoRol = rechazoNoTecnico()
+    if (rechazoRol) return rechazoRol
+    const { rechazo, orden } = accesoDelTecnico(params.id)
+    if (rechazo) return rechazo
+    if (orden.estado !== 'ASIGNADA' && orden.estado !== 'EN_PROCESO') {
+      return transicionInvalida('liberar', orden)
+    }
+    cerrarTramo(orden, new Date().toISOString())
+    orden.estado = 'PENDIENTE'
+    orden.idCuadrilla = null
+    orden.fechaEjecucion = null
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),

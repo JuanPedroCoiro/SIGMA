@@ -111,6 +111,8 @@ export type OrdenTrabajoDetalle = {
    * el último cierre (CU-5 3a). Vacía en cualquier otro estado.
    */
   fotosFaltantes: MomentoFoto[]
+  /** Qué cuadrilla tuvo la OT y cuándo (HU-20), del más viejo al más nuevo. */
+  tramos: TramoOT[]
 }
 
 /** Una observación de la Jefatura al validar (HU-09, CU-5 4a): qué tiene que corregir la cuadrilla. */
@@ -128,6 +130,14 @@ export type CierreTecnico = {
   solucion: string
   observaciones: string | null
   cerradaEn: string
+}
+
+/** Un tramo de OrdenTrabajoDetalle.tramos (HU-20): `hasta` es null mientras la cuadrilla la tiene. */
+export type TramoOT = {
+  idCuadrilla: number
+  nombreCuadrilla: string
+  desde: string
+  hasta: string | null
 }
 
 /** POST /api/v1/ordenes/{id}/pausar. */

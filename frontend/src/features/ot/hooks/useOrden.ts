@@ -11,12 +11,14 @@ import {
   asignarOrdenes,
   cerrarOrden,
   iniciarOrden,
+  liberarOrden,
   listarFotosOrden,
   obtenerCargaPorCuadrilla,
   observarOrden,
   obtenerOrden,
   pausarOrden,
   reanudarOrden,
+  tomarOrden,
   validarOrden,
 } from '../api/ordenesApi'
 import type { FotoParaCierre } from '../fotosCierre'
@@ -136,6 +138,42 @@ export function useIniciarOrden(id: number) {
         throw error
       }
     },
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/**
+ * HU-20 (CU-2 1a): el técnico toma una OT pendiente para su cuadrilla. Si falla (otra cuadrilla la
+ * tomó o la Jefatura la asignó al mismo tiempo), igual se recargan las listas: así deja de figurar
+ * entre las pendientes sin asignar.
+ */
+export function useTomarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: () => tomarOrden(id),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+    onError: () => queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] }),
+  })
+}
+
+/**
+ * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después el técnico ya no la
+ * puede abrir (no es de su cuadrilla): la pantalla lo lleva a «Mis OTs».
+ */
+export function useLiberarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: () => liberarOrden(id),
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),

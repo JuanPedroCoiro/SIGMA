@@ -4,6 +4,7 @@ import { obtenerProblemDetail } from '../../../shared/api/problemDetail'
 import { formatearFechaMontevideo, formatearHoraMontevideo } from '../../../shared/lib/fechas'
 import { AccionesPausa } from '../components/AccionesPausa'
 import { BotonIniciar } from '../components/BotonIniciar'
+import { BotonLiberar } from '../components/BotonLiberar'
 import { FormularioCierre } from '../components/FormularioCierre'
 import { textoCantidadFotos } from '../fotos'
 import { useFotosOrden, useOrden } from '../hooks/useOrden'
@@ -106,6 +107,10 @@ export function IntervencionPage() {
       )}
 
       <Acciones orden={datos} />
+
+      {(datos.estado === 'ASIGNADA' || datos.estado === 'EN_PROCESO') && (
+        <BotonLiberar orden={datos} />
+      )}
 
       <p>
         <Link to={`/ordenes/${datos.id}`}>Ver el detalle completo de la OT</Link>

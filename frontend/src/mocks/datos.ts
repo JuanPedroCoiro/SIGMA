@@ -79,6 +79,8 @@ export type OrdenSimulada = {
   iniciadaEn: string | null
   /** El cierre técnico con su identificador de operación (R8); null si no se cerró. */
   cierre: CierreSimulado | null
+  /** Qué cuadrilla la tuvo y cuándo (HU-20). Sin el campo, ninguna. */
+  tramos?: TramoSimulado[]
   /** Anulación, para el historial (HU-10). En el backend la fecha es modificado_en. */
   motivoAnulacion?: string
   anuladaEn?: string
@@ -89,6 +91,13 @@ export type OrdenSimulada = {
 }
 
 export type CierreSimulado = CierreTecnico & { idOperacion: string }
+
+/** Un tramo de cuadrilla de la OT (HU-20): `hasta` es null mientras la cuadrilla la tiene. */
+export type TramoSimulado = {
+  idCuadrilla: number
+  desde: string
+  hasta: string | null
+}
 
 export type IncidenteSimulado = {
   id: number
@@ -139,8 +148,9 @@ type Base = {
 // cuadrilla e incidente (#57). v6: fotos del incidente (#71). v7: inicio y cierre técnico, y
 // dirección de la instalación (HU-07). v8: tipo y activa de la instalación (HU-10, #92). v9: OTs
 // terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92). v10:
-// observación y fecha de validación de la OT (HU-09, #91).
-const CLAVE_ALMACEN = 'sigma.apiSimulada.v10'
+// observación y fecha de validación de la OT (HU-09, #91). v11: tramos de cuadrilla de la OT
+// (HU-20, #93).
+const CLAVE_ALMACEN = 'sigma.apiSimulada.v11'
 
 const NOMBRES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fabián', 'Gabriela', 'Hernán']
 const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Duarte']
@@ -257,6 +267,7 @@ function crearOrdenes(): OrdenSimulada[] {
       idIncidente: 1,
       iniciadaEn: null,
       cierre: null,
+      tramos: [{ idCuadrilla: 1, desde: haceHoras(2), hasta: null }],
     },
     {
       id: 2,
@@ -274,6 +285,7 @@ function crearOrdenes(): OrdenSimulada[] {
       idIncidente: 2,
       iniciadaEn: null,
       cierre: null,
+      tramos: [{ idCuadrilla: 1, desde: haceHoras(30), hasta: null }],
     },
     {
       id: 3,

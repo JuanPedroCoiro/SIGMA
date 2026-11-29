@@ -167,6 +167,34 @@ export function OrdenDetallePage() {
           </table>
         )}
       </section>
+
+      <section aria-labelledby="titulo-tramos">
+        <h2 id="titulo-tramos">Cuadrillas a cargo</h2>
+        {datos.tramos.length === 0 ? (
+          <p>Ninguna cuadrilla la tuvo todavía.</p>
+        ) : (
+          <table className="orden-pausas">
+            <thead>
+              <tr>
+                <th scope="col">Cuadrilla</th>
+                <th scope="col">Desde</th>
+                <th scope="col">Hasta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.tramos.map((tramo) => (
+                <tr key={`${tramo.idCuadrilla}-${tramo.desde}`}>
+                  <td>{tramo.nombreCuadrilla}</td>
+                  <td className="orden-pausas-fija">{formatearFechaHoraMontevideo(tramo.desde)}</td>
+                  <td className="orden-pausas-fija">
+                    {tramo.hasta ? formatearFechaHoraMontevideo(tramo.hasta) : 'A cargo'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </section>
   )
 }
