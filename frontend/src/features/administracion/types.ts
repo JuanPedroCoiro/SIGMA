@@ -38,8 +38,10 @@ export type DatosCuadrilla = {
   zona: string | null
 }
 
-/** POST /api/v1/usuarios/{id}/desactivar (CU-13d 3a). Para quien no es técnico: null y 0. */
+/** POST /api/v1/usuarios/{id}/desactivar (CU-13d 3a). Para quien no es técnico: null y ceros. */
 export type DesactivacionResponse = {
   cuadrilla: string | null
   otsAbiertas: number
+  /** Los técnicos activos que le quedan a la cuadrilla, sin contar al desactivado (#61). */
+  tecnicosActivos: number
 }

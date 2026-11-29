@@ -181,6 +181,10 @@ public class UsuarioService implements CuadrillaDelUsuario {
     }
   }
 
+  /**
+   * El conteo de técnicos ya no incluye al que se desactivó: antes de la consulta, Hibernate hace
+   * flush de su baja (modo AUTO).
+   */
   private DesactivacionResponse avisoDesactivacion(Usuario usuario) {
     Cuadrilla cuadrilla = usuario.getCuadrilla();
     if (usuario.getRol() != Rol.TECNICO || cuadrilla == null) {
@@ -188,7 +192,8 @@ public class UsuarioService implements CuadrillaDelUsuario {
     }
     return new DesactivacionResponse(
         cuadrilla.getNombre(),
-        ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(cuadrilla.getId()));
+        ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(cuadrilla.getId()),
+        usuarioRepository.countByCuadrillaIdAndRolAndActivoTrue(cuadrilla.getId(), Rol.TECNICO));
   }
 
   /**
