@@ -1,7 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CLAVE_INCIDENTES } from '../../ot/hooks/useIncidentes'
 import { CLAVE_ORDENES } from '../../ot/hooks/useOrden'
-import { listarIncidentesEnEspera, listarOrdenesPendientes } from '../api/pendientesApi'
+import {
+  listarIncidentesEnEspera,
+  listarOrdenesPendientes,
+  listarOrdenesPorValidar,
+} from '../api/pendientesApi'
 import type { CriterioOrden, EstadoTablero } from '../types'
 
 /**
@@ -24,5 +28,17 @@ export function useIncidentesEnEspera() {
   return useQuery({
     queryKey: [CLAVE_INCIDENTES, 'en-espera'],
     queryFn: listarIncidentesEnEspera,
+  })
+}
+
+/**
+ * HU-09: las OTs que esperan la validación. Bajo [CLAVE_ORDENES]: validar u observar la invalida y
+ * la lista se recarga sola.
+ */
+export function useOrdenesPorValidar(pagina: number) {
+  return useQuery({
+    queryKey: [CLAVE_ORDENES, 'por-validar', pagina],
+    queryFn: () => listarOrdenesPorValidar({ page: pagina }),
+    placeholderData: keepPreviousData,
   })
 }

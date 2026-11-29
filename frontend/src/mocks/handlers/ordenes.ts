@@ -136,7 +136,54 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
       observaciones: orden.cierre.observaciones,
       cerradaEn: orden.cierre.cerradaEn,
     },
+    cerradaEnPlazo: cumplePlazo(orden),
+    observacion: orden.observacion ?? null,
+    validadaEn: orden.validadaEn ?? null,
+    fotosFaltantes: orden.estado === 'CERRADA_TECNICA' ? fotosFaltantes(orden) : [],
   }
+}
+
+/** Como OrdenTrabajo.cumplePlazo: con la fecha del cierre técnico; cerrar en el límite cumple. */
+export function cumplePlazo(orden: OrdenSimulada): boolean | null {
+  if (!orden.cierre || !orden.fechaLimite) return null
+  return orden.cierre.cerradaEn <= orden.fechaLimite
+}
+
+/** Las fotos que el último cierre tiene que tener (CU-5 3a); Durante es opcional. */
+const MOMENTOS_OBLIGATORIOS: readonly MomentoFoto[] = ['ANTES', 'DESPUES']
+
+/**
+ * Como OrdenTrabajo.momentosFaltantes: Antes y Después sin foto en el último cierre. Las fotos de
+ * un cierre anterior a la última observación no cuentan: ese cierre se rechazó.
+ */
+function fotosFaltantes(orden: OrdenSimulada): MomentoFoto[] {
+  const observadaEn = orden.observacion?.observadaEn ?? null
+  const presentes = new Set(
+    base.fotosCierre
+      .filter((f) => f.idOrdenTrabajo === orden.id)
+      .filter((f) => observadaEn === null || f.subidaEn > observadaEn)
+      .map((f) => f.momento),
+  )
+  return MOMENTOS_OBLIGATORIOS.filter((m) => !presentes.has(m))
+}
+
+/** Validar y observar (ValidacionOtController): solo la Jefatura; 404 si la OT no existe. */
+function ordenDeLaJefatura(id: string | readonly string[] | undefined) {
+  const rechazo = exigirJefatura()
+  if (rechazo) return { rechazo }
+  const orden = base.ordenes.find((o) => o.id === Number(id))
+  if (!orden) {
+    return {
+      rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
+    }
+  }
+  return { orden }
+}
+
+const NOMBRE_MOMENTO: Record<MomentoFoto, string> = {
+  ANTES: 'del antes',
+  DURANTE: 'del durante',
+  DESPUES: 'del después',
 }
 
 /**
@@ -501,6 +548,51 @@ export const handlersOrdenes = [
       observaciones: datos.observaciones?.trim() || null,
       cerradaEn: ahora,
     }
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-09 (CU-5): Cerrada técnica → Validada. 3a: sin la foto Antes o Después, 409 salvo que se
+  // confirme con aceptarSinFotos.
+  http.post('/api/v1/ordenes/:id/validar', async ({ params, request }) => {
+    const { rechazo, orden } = ordenDeLaJefatura(params.id)
+    if (rechazo) return rechazo
+    const texto = await request.text()
+    const { aceptarSinFotos = false } = (texto ? JSON.parse(texto) : {}) as {
+      aceptarSinFotos?: boolean
+    }
+    if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('validar', orden)
+    const faltantes = fotosFaltantes(orden)
+    if (faltantes.length > 0 && !aceptarSinFotos) {
+      return problema(
+        409,
+        TIPOS_PROBLEMA.fotosFaltantes,
+        'Conflicto con el estado actual',
+        `Al cierre le falta la foto ${faltantes.map((m) => NOMBRE_MOMENTO[m]).join(' y ')}. ` +
+          'Confirmá si querés validarla igual.',
+        { momentosFaltantes: faltantes },
+      )
+    }
+    orden.estado = 'VALIDADA'
+    orden.validadaEn = new Date().toISOString()
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-09 (CU-5 4a): Cerrada técnica → Asignada, a la misma cuadrilla, con el motivo.
+  http.post('/api/v1/ordenes/:id/observar', async ({ params, request }) => {
+    const { rechazo, orden } = ordenDeLaJefatura(params.id)
+    if (rechazo) return rechazo
+    const { motivo } = (await request.json()) as { motivo?: string }
+    if (!motivo?.trim()) {
+      const errores: ErrorCampo[] = [{ campo: 'motivo', mensaje: 'Indicá qué hay que corregir.' }]
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
+    }
+    if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('observar', orden)
+    orden.estado = 'ASIGNADA'
+    orden.observacion = { motivo: motivo.trim(), observadaEn: new Date().toISOString() }
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),

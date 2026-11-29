@@ -54,6 +54,12 @@ export function TarjetaMiOt({ orden }: Props) {
         </dd>
       </dl>
 
+      {orden.observacion && (
+        <p className="alerta alerta-aviso" role="note">
+          <strong>Observada por la Jefatura:</strong> {orden.observacion.motivo}
+        </p>
+      )}
+
       {orden.pausa && (
         <p className="alerta alerta-aviso">
           <strong>En pausa: {ETIQUETA_MOTIVO[orden.pausa.motivo]}</strong>

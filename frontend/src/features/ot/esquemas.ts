@@ -3,6 +3,7 @@ import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import {
   esCategoriaOtra,
   ETIQUETA_MOTIVO_ANULACION,
+  LARGO_MAXIMO_OBSERVACION,
   MINIMO_DETALLE_OTRA,
   MOTIVOS_ANULACION,
   MOTIVOS_PAUSA,
@@ -80,6 +81,17 @@ export type CamposAsignacion = z.input<typeof esquemaAsignacion>
 export type ValoresAsignacion = z.output<typeof esquemaAsignacion>
 export type CamposAnulacion = z.input<typeof esquemaAnulacion>
 export type ValoresAnulacion = z.output<typeof esquemaAnulacion>
+
+/** Observación de una OT cerrada (HU-09, CU-5 4a): las reglas de ObservarOtRequest. */
+export const esquemaObservacion = z.object({
+  motivo: z
+    .string()
+    .trim()
+    .min(1, 'Indicá qué hay que corregir.')
+    .max(LARGO_MAXIMO_OBSERVACION, `Máximo ${LARGO_MAXIMO_OBSERVACION} caracteres.`),
+})
+
+export type ValoresObservacion = z.infer<typeof esquemaObservacion>
 
 /**
  * Por defecto zod no corre las reglas entre campos si algún campo ya falló; así, al enviar el

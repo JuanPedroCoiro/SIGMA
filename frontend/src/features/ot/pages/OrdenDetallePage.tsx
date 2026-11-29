@@ -8,6 +8,8 @@ import {
   formatearHoraMontevideo,
 } from '../../../shared/lib/fechas'
 import { AccionesPausa } from '../components/AccionesPausa'
+import { AccionesValidacion } from '../components/AccionesValidacion'
+import { PlazoCierre } from '../components/PlazoCierre'
 import { formatearDuracion } from '../duracion'
 import {
   MAXIMO_FOTOS,
@@ -94,7 +96,16 @@ export function OrdenDetallePage() {
         </div>
       )}
 
+      {datos.observacion && datos.estado !== 'CERRADA_TECNICA' && datos.estado !== 'VALIDADA' && (
+        <div className="alerta alerta-aviso" role="status">
+          <strong>Observada por la Jefatura</strong> el{' '}
+          {formatearFechaHoraMontevideo(datos.observacion.observadaEn)}: {datos.observacion.motivo}
+        </div>
+      )}
+
       <AccionesPausa orden={datos} />
+
+      {datos.cierre && <Cierre orden={datos} />}
 
       {datos.incidente && <Incidente incidente={datos.incidente} />}
 
@@ -156,6 +167,52 @@ export function OrdenDetallePage() {
           </table>
         )}
       </section>
+    </section>
+  )
+}
+
+/**
+ * El último cierre técnico (HU-07) y, para validarlo (HU-09, CU-5): si fue dentro del plazo, la
+ * duración de la intervención, la observación anterior si volvió observada, y validar u observar.
+ */
+function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
+  const cierre = orden.cierre
+  if (!cierre) return null
+  const duracion =
+    orden.iniciadaEn &&
+    (new Date(cierre.cerradaEn).getTime() - new Date(orden.iniciadaEn).getTime()) / 60_000
+  return (
+    <section aria-labelledby="titulo-cierre">
+      <h2 id="titulo-cierre">Cierre técnico</h2>
+      <dl className="orden-datos">
+        <Fila termino="Diagnóstico" valor={cierre.diagnostico} />
+        <Fila termino="Solución" valor={cierre.solucion} />
+        {cierre.observaciones && <Fila termino="Observaciones" valor={cierre.observaciones} />}
+        <Fila termino="Cerrada" valor={formatearFechaHoraMontevideo(cierre.cerradaEn)} />
+        {orden.iniciadaEn && (
+          <Fila
+            termino="Inicio de la intervención"
+            valor={formatearFechaHoraMontevideo(orden.iniciadaEn)}
+          />
+        )}
+        {typeof duracion === 'number' && (
+          <Fila termino="Duración de la intervención" valor={formatearDuracion(duracion)} />
+        )}
+        <dt>Plazo</dt>
+        <dd>
+          <PlazoCierre cerradaEnPlazo={orden.cerradaEnPlazo} />
+        </dd>
+        {orden.observacion && orden.estado === 'CERRADA_TECNICA' && (
+          <Fila
+            termino="Observación anterior"
+            valor={`${orden.observacion.motivo} (${formatearFechaHoraMontevideo(orden.observacion.observadaEn)})`}
+          />
+        )}
+        {orden.validadaEn && (
+          <Fila termino="Validada" valor={formatearFechaHoraMontevideo(orden.validadaEn)} />
+        )}
+      </dl>
+      <AccionesValidacion orden={orden} />
     </section>
   )
 }

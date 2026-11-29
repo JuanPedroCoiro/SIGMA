@@ -35,6 +35,7 @@ export const TIPOS_PROBLEMA = {
   fechaAnterior: 'fecha-anterior',
   operacionRepetida: 'operacion-repetida',
   fotoInvalida: 'foto-invalida',
+  fotosFaltantes: 'fotos-faltantes',
 } as const
 
 /** Devuelve el ProblemDetail de un error de axios, o null si la respuesta no trae uno. */

@@ -19,6 +19,7 @@ import { NoEncontradaPage } from './NoEncontradaPage'
 import { RutaProtegida } from './rutas/RutaProtegida'
 import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
+import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
 
 export const rutas: RouteObject[] = [
   { path: '/iniciar-sesion', element: <InicioSesionPage /> },
@@ -57,6 +58,8 @@ export const rutas: RouteObject[] = [
           {
             element: <RutaProtegida roles={['JEFATURA']} />,
             children: [
+              // Validar u observar (HU-09, CU-5): solo la Jefatura.
+              { path: 'por-validar', element: <PorValidarPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },

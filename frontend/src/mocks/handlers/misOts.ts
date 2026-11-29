@@ -45,6 +45,7 @@ function aFila(orden: OrdenSimulada): OrdenDeMiCuadrilla {
       longitud: instalacion?.longitud ?? null,
     },
     pausa: pausa && { motivo: pausa.motivo, detalle: pausa.detalle, inicio: pausa.inicio },
+    observacion: orden.observacion ?? null,
   }
 }
 
