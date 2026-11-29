@@ -66,8 +66,12 @@ class ArmadorDetalleOt {
         .toList();
   }
 
-  /** Solo se consultan las fotos de las cerradas: es la advertencia antes de validar (CU-5 3a). */
-  private List<MomentoFoto> fotosFaltantes(OrdenTrabajo ot) {
+  /**
+   * Los momentos obligatorios sin foto en el último cierre (CU-5 3a). Solo se consultan las fotos
+   * de las cerradas técnicamente: en cualquier otro estado, vacía. Lo usan el detalle (para
+   * advertir antes de validar) y {@link ValidacionOtService#validar}.
+   */
+  List<MomentoFoto> fotosFaltantes(OrdenTrabajo ot) {
     if (ot.getEstado() != EstadoOT.CERRADA_TECNICA) {
       return List.of();
     }

@@ -255,7 +255,9 @@ public class OrdenTrabajo extends BaseEntity {
 
   /**
    * La cuadrilla suelta la OT (HU-20): vuelve a Pendiente sin asignar. La hora de inicio se
-   * conserva (es el primer inicio de la intervención); los tramos dicen quién la tuvo.
+   * conserva (es el primer inicio de la intervención); los tramos dicen quién la tuvo. Una OT
+   * observada también se puede liberar (#116): la observación sigue con la OT y la ve la cuadrilla
+   * que la tome.
    */
   public void liberar(Instant ahora) {
     Long cuadrilla = this.idCuadrilla; // quitarCuadrilla la pone en null
@@ -313,7 +315,9 @@ public class OrdenTrabajo extends BaseEntity {
 
   /**
    * Si el último cierre técnico fue dentro de la fecha límite (CU-5). Se mide con la fecha del
-   * cierre, no con la de validación. Null si nunca se cerró o no tiene SLA.
+   * cierre, no con la de validación. Cuenta el último cierre (#116): si la Jefatura observa una OT
+   * cerrada en plazo y la cuadrilla la vuelve a cerrar después del límite, queda fuera de plazo,
+   * porque el cierre observado no resolvió la falla. Null si nunca se cerró o no tiene SLA.
    */
   public Boolean cerradaEnPlazo() {
     return cumplePlazo(cerradaEn, fechaLimite);
