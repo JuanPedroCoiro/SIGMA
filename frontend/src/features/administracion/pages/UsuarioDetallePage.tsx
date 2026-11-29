@@ -138,7 +138,13 @@ export function UsuarioDetallePage() {
           onConfirmar={() =>
             ejecutar(async () => {
               const respuesta = await desactivar.mutateAsync()
-              if (respuesta.otsAbiertas > 0) setAviso(respuesta)
+              // Técnico: se avisa si su cuadrilla tiene OTs o si se quedó sin técnicos (#61).
+              if (
+                respuesta.cuadrilla &&
+                (respuesta.otsAbiertas > 0 || respuesta.tecnicosActivos === 0)
+              ) {
+                setAviso(respuesta)
+              }
             }, 'Usuario desactivado.')
           }
         >
@@ -151,13 +157,20 @@ export function UsuarioDetallePage() {
 
       {aviso && (
         <Modal titulo="Usuario desactivado" onCerrar={() => setAviso(null)}>
-          <p className="alerta alerta-aviso">
-            {aviso.cuadrilla} tiene {aviso.otsAbiertas}{' '}
-            {aviso.otsAbiertas === 1
-              ? 'OT asignada, en proceso o en pausa'
-              : 'OTs asignadas, en proceso o en pausa'}
-            . Revisá si hace falta reasignarlas a otra cuadrilla.
-          </p>
+          {aviso.tecnicosActivos === 0 && (
+            <p className="alerta alerta-aviso">
+              {aviso.cuadrilla} se quedó sin técnicos activos: no le asignes OTs hasta sumarle uno.
+            </p>
+          )}
+          {aviso.otsAbiertas > 0 && (
+            <p className="alerta alerta-aviso">
+              {aviso.cuadrilla} tiene {aviso.otsAbiertas}{' '}
+              {aviso.otsAbiertas === 1
+                ? 'OT asignada, en proceso o en pausa'
+                : 'OTs asignadas, en proceso o en pausa'}
+              . Revisá si hace falta reasignarlas a otra cuadrilla.
+            </p>
+          )}
           <div className="modal-acciones">
             <button type="button" className="boton boton-primario" onClick={() => setAviso(null)}>
               Entendido

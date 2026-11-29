@@ -21,7 +21,10 @@ public interface UsuarioRepository
 
   long countByRolAndActivoTrue(Rol rol);
 
-  /** Técnicos activos de una cuadrilla: mientras tenga alguno no se puede desactivar. */
+  /**
+   * Técnicos activos de una cuadrilla: mientras tenga alguno no se puede desactivar, y al
+   * desactivar un técnico se avisa cuántos le quedan (#61).
+   */
   long countByCuadrillaIdAndRolAndActivoTrue(Long idCuadrilla, Rol rol);
 
   /** Listado de CU-13c con filtros: trae la cuadrilla en la misma consulta para evitar N+1. */

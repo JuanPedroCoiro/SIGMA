@@ -137,26 +137,29 @@ class DesactivarTecnicoTest {
   }
 
   @Test
-  void tecnicoConOtsEnSuCuadrilla_loDesactivaYAvisaCuantasTiene() throws Exception {
+  void ultimoTecnicoDeUnaCuadrillaConOts_loDesactivaYAvisaQueNoQuedaNinguno() throws Exception {
     Usuario tecnico =
         guardarUsuario("Técnico Norte", "norte.desactivar@ciemsa.com", Rol.TECNICO, norte);
 
     desactivar(tecnico)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.cuadrilla").value("Cuadrilla Desactivar Norte"))
-        .andExpect(jsonPath("$.otsAbiertas").value(3));
+        .andExpect(jsonPath("$.otsAbiertas").value(3))
+        .andExpect(jsonPath("$.tecnicosActivos").value(0));
     assertThat(usuarioRepository.findById(tecnico.getId()).orElseThrow().isActivo()).isFalse();
   }
 
   @Test
-  void tecnicoDeCuadrillaSinOts_avisaCero() throws Exception {
+  void tecnicoConCompanieroEnUnaCuadrillaSinOts_avisaCeroOtsYUnTecnico() throws Exception {
     Usuario tecnico =
         guardarUsuario("Técnico Oeste", "oeste.desactivar@ciemsa.com", Rol.TECNICO, oeste);
+    guardarUsuario("Compañero Oeste", "oeste2.desactivar@ciemsa.com", Rol.TECNICO, oeste);
 
     desactivar(tecnico)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.cuadrilla").value("Cuadrilla Desactivar Oeste"))
-        .andExpect(jsonPath("$.otsAbiertas").value(0));
+        .andExpect(jsonPath("$.otsAbiertas").value(0))
+        .andExpect(jsonPath("$.tecnicosActivos").value(1));
   }
 
   @Test
@@ -167,7 +170,8 @@ class DesactivarTecnicoTest {
     desactivar(operador)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.cuadrilla").value(nullValue()))
-        .andExpect(jsonPath("$.otsAbiertas").value(0));
+        .andExpect(jsonPath("$.otsAbiertas").value(0))
+        .andExpect(jsonPath("$.tecnicosActivos").value(0));
   }
 
   // --- Ayudas ---
