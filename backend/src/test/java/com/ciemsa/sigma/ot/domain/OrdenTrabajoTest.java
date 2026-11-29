@@ -361,6 +361,36 @@ class OrdenTrabajoTest {
   }
 
   @Test
+  void cerradaEnPlazo_observadaYCerradaDeNuevoDespuesDelLimite_noCumple() {
+    // #116: cuenta el último cierre; el observado no resolvió la falla.
+    OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.minusSeconds(3600));
+    assertThat(ot.cerradaEnPlazo()).isTrue();
+
+    ot.observar("Falta la foto del después", LIMITE.minusSeconds(1800));
+    ot.iniciar(LIMITE.minusSeconds(600));
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.plusSeconds(600));
+
+    assertThat(ot.cerradaEnPlazo()).isFalse();
+  }
+
+  @Test
+  void liberar_observada_vuelveAPendienteConLaObservacion() {
+    // #116: la observación sigue con la OT y la ve la cuadrilla que la tome.
+    OrdenTrabajo ot = enProceso();
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.observar("Falta la foto del después", INICIO.plusSeconds(120));
+
+    ot.liberar(INICIO.plusSeconds(180));
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.PENDIENTE);
+    assertThat(ot.getIdCuadrilla()).isNull();
+    assertThat(ot.getMotivoObservacion()).isEqualTo("Falta la foto del después");
+  }
+
+  @Test
   void momentosFaltantes_soloCuentaLasFotosDelCierrePosteriorALaObservacion() {
     OrdenTrabajo ot = enProceso();
     ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
