@@ -34,11 +34,16 @@ public class FotosIncidenteService {
   private final AccesoOt accesoOt;
 
   /**
-   * Valida todas antes de guardar ninguna: o se suben todas o ninguna. Si algo falla después de
-   * guardar archivos, se borran, para no dejar archivos sin su fila en la base.
+   * Valida todas antes de guardar ninguna: o se suben todas o ninguna. Si la transacción no se
+   * confirma (falla algo después de guardar archivos, o el commit), se borran, para no dejar
+   * archivos sin su fila en la base (#102). Bloquea el incidente antes de contar: una subida
+   * simultánea espera a esta y cuenta las que ya quedaron.
    */
   public List<Adjunto> subir(Long idIncidente, List<FotoNueva> fotos) {
-    exigirIncidente(idIncidente);
+    incidenteRepository
+        .findConBloqueoById(idIncidente)
+        .orElseThrow(
+            () -> new NoEncontradoException("No existe el incidente " + idIncidente + "."));
     if (fotos.isEmpty()) {
       throw new FotoInvalidaException("Elegí al menos una foto.");
     }
@@ -48,28 +53,23 @@ public class FotosIncidenteService {
     }
     List<TipoImagen> tipos = fotos.stream().map(FotoNueva::validar).toList();
 
-    List<String> guardadas = new ArrayList<>();
-    try {
-      List<Adjunto> adjuntos = new ArrayList<>();
-      for (int i = 0; i < fotos.size(); i++) {
-        FotoNueva foto = fotos.get(i);
-        TipoImagen tipo = tipos.get(i);
-        String ubicacion = almacenArchivos.guardar(foto.contenido(), tipo.extension());
-        guardadas.add(ubicacion);
-        adjuntos.add(
-            Adjunto.fotoDeIncidente(
-                idIncidente,
-                foto.nombreOriginal(),
-                tipo,
-                foto.contenido().length,
-                ubicacion,
-                usuarioActual.id()));
-      }
-      return adjuntoRepository.saveAllAndFlush(adjuntos);
-    } catch (RuntimeException e) {
-      guardadas.forEach(almacenArchivos::borrar);
-      throw e;
+    var guardadas = ArchivosDeLaTransaccion.borrarSiVuelveAtras(almacenArchivos);
+    List<Adjunto> adjuntos = new ArrayList<>();
+    for (int i = 0; i < fotos.size(); i++) {
+      FotoNueva foto = fotos.get(i);
+      TipoImagen tipo = tipos.get(i);
+      String ubicacion = almacenArchivos.guardar(foto.contenido(), tipo.extension());
+      guardadas.anotar(ubicacion);
+      adjuntos.add(
+          Adjunto.fotoDeIncidente(
+              idIncidente,
+              foto.nombreOriginal(),
+              tipo,
+              foto.contenido().length,
+              ubicacion,
+              usuarioActual.id()));
     }
+    return adjuntoRepository.saveAllAndFlush(adjuntos);
   }
 
   /**
