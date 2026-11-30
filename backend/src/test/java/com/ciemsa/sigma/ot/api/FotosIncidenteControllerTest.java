@@ -22,6 +22,7 @@ import com.ciemsa.sigma.administracion.Usuario;
 import com.ciemsa.sigma.administracion.UsuarioRepository;
 import com.ciemsa.sigma.ot.application.FotoNueva;
 import com.ciemsa.sigma.ot.application.FotosIncidenteService;
+import com.ciemsa.sigma.ot.domain.Adjunto;
 import com.ciemsa.sigma.ot.domain.DemasiadasFotosException;
 import com.ciemsa.sigma.ot.domain.Incidente;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
@@ -31,6 +32,7 @@ import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
 import com.ciemsa.sigma.shared.archivos.AlmacenArchivos;
+import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import com.jayway.jsonpath.JsonPath;
@@ -266,6 +268,44 @@ class FotosIncidenteControllerTest {
     assertThat(cantidadDeFotos()).isEqualTo(3);
   }
 
+  // --- Archivos sin fila (#102) ---
+
+  /** La transacción que contiene la subida vuelve atrás después de que subir terminó bien. */
+  @Test
+  void siLaTransaccionVuelveAtras_seBorranLosArchivos() {
+    List<String> ubicaciones = new ArrayList<>();
+    comoOperador(
+            () ->
+                transacciones.executeWithoutResult(
+                    estado -> {
+                      subirYAnotar(ubicaciones);
+                      estado.setRollbackOnly();
+                    }))
+        .run();
+
+    assertThat(ubicaciones).hasSize(2);
+    sinArchivos(ubicaciones);
+    assertThat(cantidadDeFotos()).isZero();
+  }
+
+  @Test
+  void siFallaAlgoDespuesDeSubir_seBorranLosArchivos() {
+    List<String> ubicaciones = new ArrayList<>();
+    Runnable conFalla =
+        comoOperador(
+            () ->
+                transacciones.executeWithoutResult(
+                    estado -> {
+                      subirYAnotar(ubicaciones);
+                      throw new IllegalStateException("Falla después de subir.");
+                    }));
+
+    assertThatThrownBy(conFalla::run).isInstanceOf(IllegalStateException.class);
+    assertThat(ubicaciones).hasSize(2);
+    sinArchivos(ubicaciones);
+    assertThat(cantidadDeFotos()).isZero();
+  }
+
   // --- Permisos y existencia ---
 
   @Test
@@ -356,6 +396,20 @@ class FotosIncidenteControllerTest {
   private long cantidadDeFotos() {
     return jdbc.queryForObject(
         "SELECT count(*) FROM adjunto WHERE id_incidente = ?", Long.class, incidente.getId());
+  }
+
+  /** Sube dos fotos y anota dónde quedaron los archivos. */
+  private void subirYAnotar(List<String> ubicaciones) {
+    fotosIncidenteService.subir(incidente.getId(), dosFotos()).stream()
+        .map(Adjunto::getUbicacion)
+        .forEach(ubicaciones::add);
+  }
+
+  private void sinArchivos(List<String> ubicaciones) {
+    ubicaciones.forEach(
+        ubicacion ->
+            assertThatThrownBy(() -> almacenArchivos.leer(ubicacion))
+                .isInstanceOf(NoEncontradoException.class));
   }
 
   /** Corre la tarea con el Operador en sesión: el servicio lo lee de SecurityContextHolder. */
