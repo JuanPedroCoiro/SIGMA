@@ -86,7 +86,7 @@ export function TarjetaMiOt({ orden }: Props) {
   )
 }
 
-function Vencimiento({ orden }: Props) {
+export function Vencimiento({ orden }: Props) {
   if (!orden.fechaLimite) return <>{orden.tipo === 'CORRECTIVA' ? 'SLA sin definir' : '—'}</>
   return (
     <>

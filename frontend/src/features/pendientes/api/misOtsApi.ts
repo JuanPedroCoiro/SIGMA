@@ -14,3 +14,17 @@ export async function listarMisOts(
   })
   return res.data
 }
+
+/**
+ * Las pendientes sin asignar que el técnico puede tomar (HU-20), de la más urgente a la menos.
+ * Un técnico sin cuadrilla recibe la página vacía.
+ */
+export async function listarPendientesSinAsignar(
+  parametros: ParametrosPagina,
+): Promise<PageResponse<OrdenDeMiCuadrilla>> {
+  const res = await cliente.get<PageResponse<OrdenDeMiCuadrilla>>(
+    '/mis-ots/pendientes-sin-asignar',
+    { params: parametros },
+  )
+  return res.data
+}
