@@ -35,10 +35,14 @@ public class FotosIncidenteService {
 
   /**
    * Valida todas antes de guardar ninguna: o se suben todas o ninguna. Si algo falla después de
-   * guardar archivos, se borran, para no dejar archivos sin su fila en la base.
+   * guardar archivos, se borran, para no dejar archivos sin su fila en la base. Bloquea el
+   * incidente antes de contar: una subida simultánea espera a esta y cuenta las que ya quedaron.
    */
   public List<Adjunto> subir(Long idIncidente, List<FotoNueva> fotos) {
-    exigirIncidente(idIncidente);
+    incidenteRepository
+        .findConBloqueoById(idIncidente)
+        .orElseThrow(
+            () -> new NoEncontradoException("No existe el incidente " + idIncidente + "."));
     if (fotos.isEmpty()) {
       throw new FotoInvalidaException("Elegí al menos una foto.");
     }

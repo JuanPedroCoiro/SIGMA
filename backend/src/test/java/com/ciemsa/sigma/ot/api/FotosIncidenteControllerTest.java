@@ -1,5 +1,9 @@
 package com.ciemsa.sigma.ot.api;
 
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -16,7 +20,9 @@ import com.ciemsa.sigma.administracion.Cuadrilla;
 import com.ciemsa.sigma.administracion.CuadrillaRepository;
 import com.ciemsa.sigma.administracion.Usuario;
 import com.ciemsa.sigma.administracion.UsuarioRepository;
+import com.ciemsa.sigma.ot.application.FotoNueva;
 import com.ciemsa.sigma.ot.application.FotosIncidenteService;
+import com.ciemsa.sigma.ot.domain.DemasiadasFotosException;
 import com.ciemsa.sigma.ot.domain.Incidente;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
@@ -30,10 +36,16 @@ import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,9 +54,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
@@ -59,6 +74,7 @@ class FotosIncidenteControllerTest {
   private static final String HASH = "$2a$10$hashDePrueba";
   private static final byte[] JPEG = bytes(0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4);
   private static final byte[] PNG = bytes(0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 5, 6);
+  private static final Duration ESPERA_MAXIMA = Duration.ofSeconds(10);
 
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbc;
@@ -69,6 +85,8 @@ class FotosIncidenteControllerTest {
   @Autowired private OrganismoRepository organismoRepository;
   @Autowired private IncidenteRepository incidenteRepository;
   @Autowired private OrdenTrabajoRepository ordenTrabajoRepository;
+  @Autowired private FotosIncidenteService fotosIncidenteService;
+  @Autowired private TransactionTemplate transacciones;
 
   private MockMvc mvc;
   private final List<Long> usuarios = new ArrayList<>();
@@ -202,6 +220,52 @@ class FotosIncidenteControllerTest {
         .andExpect(jsonPath("$.length()").value(3));
   }
 
+  // --- Concurrencia (#102) ---
+
+  /**
+   * Con 1 foto, A sube 2 y no confirma hasta que el test lo libera. B sube 2 mientras tanto: tiene
+   * que quedar esperando el bloqueo del incidente (se ve en pg_stat_activity) y, al confirmar A,
+   * contar 3 y rechazar. Sin el bloqueo, B no espera y el test falla siempre. Todas las esperas
+   * tienen tope, para que nunca cuelgue el build.
+   */
+  @Test
+  void dosSubidasALaVez_laSegundaEsperaElBloqueoYNoPasaElTope() throws Exception {
+    subirUnaFoto();
+    Long id = incidente.getId();
+    CountDownLatch aSubio = new CountDownLatch(1);
+    CountDownLatch liberarA = new CountDownLatch(1);
+    ExecutorService hilos = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> a =
+          hilos.submit(
+              comoOperador(
+                  () ->
+                      transacciones.executeWithoutResult(
+                          estado -> {
+                            fotosIncidenteService.subir(id, dosFotos());
+                            aSubio.countDown();
+                            esperar(liberarA);
+                          })));
+      assertThat(aSubio.await(ESPERA_MAXIMA.toSeconds(), SECONDS)).isTrue();
+
+      Future<?> b = hilos.submit(comoOperador(() -> fotosIncidenteService.subir(id, dosFotos())));
+      try {
+        esperarUnaConsultaBloqueada();
+      } finally {
+        liberarA.countDown();
+      }
+
+      a.get(ESPERA_MAXIMA.toSeconds(), SECONDS);
+      assertThatThrownBy(() -> b.get(ESPERA_MAXIMA.toSeconds(), SECONDS))
+          .isInstanceOf(ExecutionException.class)
+          .hasCauseInstanceOf(DemasiadasFotosException.class);
+    } finally {
+      liberarA.countDown();
+      hilos.shutdownNow();
+    }
+    assertThat(cantidadDeFotos()).isEqualTo(3);
+  }
+
   // --- Permisos y existencia ---
 
   @Test
@@ -284,6 +348,57 @@ class FotosIncidenteControllerTest {
   }
 
   // --- Ayudas ---
+
+  private List<FotoNueva> dosFotos() {
+    return List.of(new FotoNueva("a.jpg", JPEG), new FotoNueva("b.png", PNG));
+  }
+
+  private long cantidadDeFotos() {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM adjunto WHERE id_incidente = ?", Long.class, incidente.getId());
+  }
+
+  /** Corre la tarea con el Operador en sesión: el servicio lo lee de SecurityContextHolder. */
+  private Runnable comoOperador(Runnable tarea) {
+    return () -> {
+      SecurityContextHolder.getContext()
+          .setAuthentication(
+              new UsernamePasswordAuthenticationToken(operador, null, operador.getAuthorities()));
+      try {
+        tarea.run();
+      } finally {
+        SecurityContextHolder.clearContext();
+      }
+    };
+  }
+
+  private static void esperar(CountDownLatch latch) {
+    try {
+      if (!latch.await(ESPERA_MAXIMA.toSeconds(), SECONDS)) {
+        throw new IllegalStateException("Nadie liberó la espera a tiempo.");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** Hasta que alguna conexión a esta base espere un bloqueo, o falla al llegar al tope. */
+  private void esperarUnaConsultaBloqueada() throws InterruptedException {
+    Instant limite = Instant.now().plus(ESPERA_MAXIMA);
+    while (Instant.now().isBefore(limite)) {
+      Long bloqueadas =
+          jdbc.queryForObject(
+              "SELECT count(*) FROM pg_stat_activity"
+                  + " WHERE datname = current_database() AND wait_event_type = 'Lock'",
+              Long.class);
+      if (bloqueadas > 0) {
+        return;
+      }
+      Thread.sleep(50);
+    }
+    fail("La segunda subida no esperó el bloqueo del incidente.");
+  }
 
   private ResultActions subir(
       UsuarioAutenticado quien, Long idIncidente, MockMultipartFile... fotos) throws Exception {
