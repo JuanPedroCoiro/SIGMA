@@ -83,12 +83,21 @@ export function useValidarOrden(id: number) {
   })
 }
 
-/** HU-09 (4a): observar con motivo. La OT vuelve a la bandeja de la cuadrilla. */
+/**
+ * HU-09 (4a): observar con motivo. La OT vuelve a la bandeja de la cuadrilla y está abierta otra
+ * vez: también cambia el resumen del inicio (vencidas y por vencer de la Jefatura, OTs de hoy del
+ * técnico).
+ */
 export function useObservarOrden(id: number) {
+  const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
     mutationFn: (motivo: string) => observarOrden(id, motivo),
-    onSuccess: actualizar,
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
   })
 }
 

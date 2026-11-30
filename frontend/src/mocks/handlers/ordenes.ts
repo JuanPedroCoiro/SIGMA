@@ -607,8 +607,9 @@ export const handlersOrdenes = [
 
   // HU-09 (CU-5 4a): Cerrada técnica → Asignada, a la misma cuadrilla, con el motivo.
   http.post('/api/v1/ordenes/:id/observar', async ({ params, request }) => {
-    const { rechazo, orden } = ordenDeLaJefatura(params.id)
-    if (rechazo) return rechazo
+    // Como el backend: el cuerpo se valida (@Valid) antes de buscar la OT (#125).
+    const rechazoRol = exigirJefatura()
+    if (rechazoRol) return rechazoRol
     const { motivo } = (await request.json()) as { motivo?: string }
     if (!motivo?.trim()) {
       const errores: ErrorCampo[] = [{ campo: 'motivo', mensaje: 'Indicá qué hay que corregir.' }]
@@ -616,6 +617,8 @@ export const handlersOrdenes = [
         errores,
       })
     }
+    const { rechazo, orden } = ordenDeLaJefatura(params.id)
+    if (rechazo) return rechazo
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('observar', orden)
     orden.estado = 'ASIGNADA'
     orden.observacion = { motivo: motivo.trim(), observadaEn: new Date().toISOString() }
