@@ -42,11 +42,6 @@ public class PausaOtService {
     return guardarYPublicar(ot, ahora);
   }
 
-  @Transactional(readOnly = true)
-  public DetalleOt obtener(Long idOrdenTrabajo) {
-    return armadorDetalleOt.armar(accesoOt.buscar(idOrdenTrabajo), Instant.now(clock));
-  }
-
   private DetalleOt guardarYPublicar(OrdenTrabajo ot, Instant ahora) {
     ordenTrabajoRepository.save(ot);
     ot.extraerEventos(usuarioActual.id()).forEach(eventos::publishEvent);

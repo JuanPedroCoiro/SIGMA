@@ -3,15 +3,19 @@ package com.ciemsa.sigma.ot.application;
 import com.ciemsa.sigma.ot.domain.Adjunto;
 import com.ciemsa.sigma.ot.domain.DemasiadasFotosException;
 import com.ciemsa.sigma.ot.domain.FotoInvalidaException;
+import com.ciemsa.sigma.ot.domain.FotosIncidenteAgregadas;
 import com.ciemsa.sigma.ot.domain.TipoImagen;
 import com.ciemsa.sigma.ot.infrastructure.AdjuntoRepository;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.shared.archivos.AlmacenArchivos;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +36,8 @@ public class FotosIncidenteService {
   private final AlmacenArchivos almacenArchivos;
   private final UsuarioActual usuarioActual;
   private final AccesoOt accesoOt;
+  private final Clock clock;
+  private final ApplicationEventPublisher eventos;
 
   /**
    * Valida todas antes de guardar ninguna: o se suben todas o ninguna. Si la transacción no se
@@ -69,7 +75,15 @@ public class FotosIncidenteService {
               ubicacion,
               usuarioActual.id()));
     }
-    return adjuntoRepository.saveAllAndFlush(adjuntos);
+    List<Adjunto> subidas = adjuntoRepository.saveAllAndFlush(adjuntos);
+    // Bitácora (#127), en la misma transacción: si la subida vuelve atrás, no queda registro.
+    eventos.publishEvent(
+        new FotosIncidenteAgregadas(
+            idIncidente,
+            subidas.stream().map(Adjunto::getId).toList(),
+            usuarioActual.id(),
+            Instant.now(clock)));
+    return subidas;
   }
 
   /**

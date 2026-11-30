@@ -45,6 +45,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -184,6 +185,28 @@ class FotosIncidenteControllerTest {
         .andExpect(status().isOk())
         .andExpect(content().contentType("image/jpeg"))
         .andExpect(content().bytes(JPEG));
+  }
+
+  @Test
+  void subir_quedaEnLaBitacoraConQuienYQueFotos() throws Exception {
+    String respuesta =
+        subir(operador, incidente.getId(), foto("frente.jpg", JPEG), foto("poste.png", PNG))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    List<Integer> ids = JsonPath.read(respuesta, "$[*].id");
+
+    Map<String, Object> registro =
+        jdbc.queryForMap(
+            "SELECT id_usuario, valor_nuevo::text AS valor FROM registro_auditoria"
+                + " WHERE entidad = 'INCIDENTE' AND id_entidad = ? AND accion = 'FOTOS_AGREGADAS'",
+            incidente.getId());
+    assertThat(((Number) registro.get("id_usuario")).longValue()).isEqualTo(operador.getId());
+    String valor = (String) registro.get("valor");
+    assertThat((Integer) JsonPath.read(valor, "$.cantidad")).isEqualTo(2);
+    assertThat(JsonPath.<List<Integer>>read(valor, "$.idsAdjunto")).isEqualTo(ids);
+    assertThat(valor).doesNotContain("frente.jpg");
   }
 
   // --- Validaciones ---
