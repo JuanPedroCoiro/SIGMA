@@ -16,6 +16,10 @@ import com.ciemsa.sigma.administracion.UsuarioRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,12 +29,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 /** Flujos alternativos de CU-12: 4a, 4b, 4c y *a, y lo que dejan en el log técnico (#95). */
@@ -48,10 +54,13 @@ class IngresoFallidoTest {
   private static final String INCORRECTA_RARA = "Clave.Que.No.Va.987";
 
   private static final String AVISO_BLOQUEO = "por intentos fallidos";
+  private static final Duration ESPERA_MAXIMA = Duration.ofSeconds(10);
 
   @Autowired private WebApplicationContext context;
   @Autowired private UsuarioRepository usuarioRepository;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private TransactionTemplate transacciones;
+  @Autowired private JdbcTemplate jdbc;
   private MockMvc mvc;
 
   @BeforeEach
@@ -146,6 +155,33 @@ class IngresoFallidoTest {
     assertThat(usuario().getBloqueadoHasta()).isNull();
   }
 
+  // --- Dos intentos fallidos a la vez (#58) ---
+
+  @Test
+  void dosFallosALaVez_elSegundoEsperaYCuentanLosDos() throws Exception {
+    ExecutorService otroHilo = Executors.newSingleThreadExecutor();
+    try {
+      Future<Integer> segundo =
+          transacciones.execute(
+              estado -> {
+                // El primer intento tiene la fila bloqueada mientras cuenta, como el listener.
+                Usuario usuario = usuarioRepository.findConBloqueoByCorreo(CORREO).orElseThrow();
+                Future<Integer> enCurso =
+                    otroHilo.submit(
+                        () -> ingresar(CORREO, INCORRECTA).andReturn().getResponse().getStatus());
+                esperarUnaConsultaBloqueada();
+                usuario.registrarIntentoFallido(Instant.now(), Duration.ofMinutes(15));
+                return enCurso;
+              });
+
+      // Antes de #58, el segundo chocaba por la versión y respondía 500.
+      assertThat(segundo.get(ESPERA_MAXIMA.toSeconds(), TimeUnit.SECONDS)).isEqualTo(401);
+    } finally {
+      otroHilo.shutdownNow();
+    }
+    assertThat(usuario().getIntentosFallidos()).isEqualTo(2);
+  }
+
   // --- Log técnico (#95): el bloqueo queda como WARN, sin datos sensibles ---
 
   @Test
@@ -194,6 +230,28 @@ class IngresoFallidoTest {
     for (int i = 0; i < veces; i++) {
       ingresar(CORREO, INCORRECTA).andExpect(status().isUnauthorized());
     }
+  }
+
+  /** Hasta que alguna conexión a esta base espere un bloqueo, o falla al llegar al tope. */
+  private void esperarUnaConsultaBloqueada() {
+    Instant limite = Instant.now().plus(ESPERA_MAXIMA);
+    while (Instant.now().isBefore(limite)) {
+      Long bloqueadas =
+          jdbc.queryForObject(
+              "SELECT count(*) FROM pg_stat_activity"
+                  + " WHERE datname = current_database() AND wait_event_type = 'Lock'",
+              Long.class);
+      if (bloqueadas != null && bloqueadas > 0) {
+        return;
+      }
+      try {
+        Thread.sleep(50);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException(e);
+      }
+    }
+    throw new IllegalStateException("El segundo intento no esperó el bloqueo del usuario.");
   }
 
   /** Relee el usuario de la base para ver lo que guardó el listener. */
