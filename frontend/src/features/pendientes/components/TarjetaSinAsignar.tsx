@@ -85,6 +85,12 @@ export function TarjetaSinAsignar({ orden, onTomada, onError }: Props) {
         </dd>
       </dl>
 
+      {orden.observacion && (
+        <p className="alerta alerta-aviso" role="note">
+          <strong>Observada por la Jefatura:</strong> {orden.observacion.motivo}
+        </p>
+      )}
+
       <div className="tarjeta-mi-ot-acciones">
         <button
           type="button"

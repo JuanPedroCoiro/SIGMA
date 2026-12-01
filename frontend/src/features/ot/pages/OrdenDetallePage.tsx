@@ -19,10 +19,19 @@ import {
   ETIQUETA_PRIORIDAD,
   MOTIVO_QUE_REINICIA_SLA,
   MOTIVOS_PAUSA,
+  type EstadoOT,
   type IncidenteDeOT,
   type OrdenTrabajoDetalle,
 } from '../types'
 import './OrdenDetallePage.css'
+
+/** Mientras la OT está abierta, la observación dice qué hay que corregir (HU-09, CU-5 4a). */
+const ESTADOS_EN_CORRECCION: readonly EstadoOT[] = [
+  'PENDIENTE',
+  'ASIGNADA',
+  'EN_PROCESO',
+  'EN_PAUSA',
+]
 
 function mensajeDeError(error: unknown) {
   const status = obtenerProblemDetail(error)?.status
@@ -86,7 +95,7 @@ export function OrdenDetallePage() {
         </div>
       )}
 
-      {datos.observacion && datos.estado !== 'CERRADA_TECNICA' && datos.estado !== 'VALIDADA' && (
+      {datos.observacion && ESTADOS_EN_CORRECCION.includes(datos.estado) && (
         <div className="alerta alerta-aviso" role="status">
           <strong>Observada por la Jefatura</strong> el{' '}
           {formatearFechaHoraMontevideo(datos.observacion.observadaEn)}: {datos.observacion.motivo}
@@ -192,16 +201,19 @@ export function OrdenDetallePage() {
 /**
  * El último cierre técnico (HU-07) y, para validarlo (HU-09, CU-5): si fue dentro del plazo, la
  * duración de la intervención, la observación anterior si volvió observada, y validar u observar.
+ * Si la Jefatura lo observó y la OT volvió a la cuadrilla, es un «Cierre observado»: se muestra
+ * qué se rechazó, pero no su plazo, que ya no cuenta (#125).
  */
 function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
   const cierre = orden.cierre
   if (!cierre) return null
+  const vigente = orden.estado === 'CERRADA_TECNICA' || orden.estado === 'VALIDADA'
   const duracion =
     orden.iniciadaEn &&
     (new Date(cierre.cerradaEn).getTime() - new Date(orden.iniciadaEn).getTime()) / 60_000
   return (
     <section aria-labelledby="titulo-cierre">
-      <h2 id="titulo-cierre">Cierre técnico</h2>
+      <h2 id="titulo-cierre">{vigente ? 'Cierre técnico' : 'Cierre observado'}</h2>
       <dl className="orden-datos">
         <Fila termino="Diagnóstico" valor={cierre.diagnostico} />
         <Fila termino="Solución" valor={cierre.solucion} />
@@ -216,10 +228,14 @@ function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
         {typeof duracion === 'number' && (
           <Fila termino="Duración de la intervención" valor={formatearDuracion(duracion)} />
         )}
-        <dt>Plazo</dt>
-        <dd>
-          <PlazoCierre cerradaEnPlazo={orden.cerradaEnPlazo} />
-        </dd>
+        {vigente && (
+          <>
+            <dt>Plazo</dt>
+            <dd>
+              <PlazoCierre cerradaEnPlazo={orden.cerradaEnPlazo} />
+            </dd>
+          </>
+        )}
         {orden.observacion && orden.estado === 'CERRADA_TECNICA' && (
           <Fila
             termino="Observación anterior"

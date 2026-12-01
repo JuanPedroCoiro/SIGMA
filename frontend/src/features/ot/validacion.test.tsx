@@ -172,6 +172,47 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
     expect(screen.queryByRole('button', { name: 'Validar' })).not.toBeInTheDocument()
   })
 
+  it('observar_elDetalleMuestraElCierreObservadoSinPlazo', async () => {
+    renderizarRuta('/ordenes/4')
+    fireEvent.click(await screen.findByRole('button', { name: 'Observar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Observar OT-0004' })
+    fireEvent.change(within(dialogo).getByLabelText('Qué hay que corregir'), {
+      target: { value: 'Falta la foto del después' },
+    })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Observar' }))
+
+    // #125: el cierre rechazado se sigue viendo, pero su plazo ya no cuenta.
+    const cierre = await screen.findByRole('region', { name: 'Cierre observado' })
+    expect(cierre).toHaveTextContent('Cable de alimentación cortado')
+    expect(within(cierre).queryByText('Plazo')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Cierre técnico' })).not.toBeInTheDocument()
+  })
+
+  it('anuladaTrasObservar_noMuestraElAvisoDeObservacion', async () => {
+    Object.assign(orden(4), {
+      estado: 'ANULADA',
+      observacion: { motivo: 'Falta la foto del después', observadaEn: new Date().toISOString() },
+    })
+    renderizarRuta('/ordenes/4')
+
+    expect(await screen.findByRole('region', { name: 'Cierre observado' })).toBeInTheDocument()
+    expect(screen.queryByText('Observada por la Jefatura')).not.toBeInTheDocument()
+  })
+
+  it('liberadaTrasObservar_sigueMostrandoElAviso', async () => {
+    // #116: si la cuadrilla la libera, la observación viaja con la OT.
+    Object.assign(orden(4), {
+      estado: 'PENDIENTE',
+      idCuadrilla: null,
+      observacion: { motivo: 'Falta la foto del después', observadaEn: new Date().toISOString() },
+    })
+    renderizarRuta('/ordenes/4')
+
+    expect(
+      (await screen.findByText('Observada por la Jefatura')).closest('[role="status"]'),
+    ).toHaveTextContent('Falta la foto del después')
+  })
+
   it('trasUnaObservacion_lasFotosDelCierreRechazadoNoCuentan', async () => {
     fotoDelCierre('ANTES')
     fotoDelCierre('DESPUES')
@@ -217,5 +258,22 @@ describe('la observación en «Mis OTs» (HU-09, CU-5 4a)', () => {
     expect(
       within(screen.getByRole('listitem', { name: 'OT-0001' })).queryByRole('note'),
     ).not.toBeInTheDocument()
+  })
+
+  it('pendienteSinAsignar_quienVaATomarlaVeLaObservacion', async () => {
+    // #116: la cuadrilla que la toma ve qué hay que corregir antes de tomarla.
+    base.idSesion = ID_TECNICO_NORTE
+    Object.assign(orden(4), {
+      estado: 'PENDIENTE',
+      idCuadrilla: null,
+      observacion: { motivo: 'Falta la foto del después', observadaEn: new Date().toISOString() },
+    })
+    renderizarRuta('/mis-ots')
+
+    const pendientes = await screen.findByRole('list', { name: 'Pendientes sin asignar' })
+    const tarjeta = within(pendientes).getByRole('listitem', { name: 'OT-0004' })
+    expect(within(tarjeta).getByRole('note')).toHaveTextContent(
+      'Observada por la Jefatura: Falta la foto del después',
+    )
   })
 })
