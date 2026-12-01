@@ -8,6 +8,7 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_CUADRILLA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_ESTADO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CIERRE_SIN_OT;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.DESACTIVACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.FOTOS_AGREGADAS;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.GENERACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.LIBERACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.MODIFICACION;
@@ -34,6 +35,7 @@ import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioDesactivado
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioModificado;
 import com.ciemsa.sigma.ot.domain.EstadoIncidente;
 import com.ciemsa.sigma.ot.domain.EstadoOrdenCambiado;
+import com.ciemsa.sigma.ot.domain.FotosIncidenteAgregadas;
 import com.ciemsa.sigma.ot.domain.IncidenteCerradoSinOt;
 import com.ciemsa.sigma.ot.domain.IncidenteRegistrado;
 import com.ciemsa.sigma.ot.domain.OrdenAnulada;
@@ -102,6 +104,22 @@ class BitacoraListener {
         e.ocurridoEn(),
         null,
         valores("estado", EstadoIncidente.CERRADO_SIN_OT));
+  }
+
+  /**
+   * Cada subida de fotos, también la que sigue al registro: el frontend sube las fotos en un pedido
+   * aparte (#127). Solo la cantidad y los ids: el nombre del archivo puede traer datos personales.
+   */
+  @EventListener
+  public void on(FotosIncidenteAgregadas e) {
+    auditoria.registrar(
+        INCIDENTE,
+        e.idIncidente(),
+        FOTOS_AGREGADAS,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("cantidad", e.idsAdjunto().size(), "idsAdjunto", e.idsAdjunto()));
   }
 
   // --- Órdenes de trabajo ---

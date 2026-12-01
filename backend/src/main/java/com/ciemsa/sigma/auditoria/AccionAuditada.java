@@ -5,6 +5,7 @@ public enum AccionAuditada {
   // Incidente
   REGISTRO,
   CIERRE_SIN_OT,
+  FOTOS_AGREGADAS,
   // Orden de trabajo
   GENERACION,
   CAMBIO_ESTADO,
