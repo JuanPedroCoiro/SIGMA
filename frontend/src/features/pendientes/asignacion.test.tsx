@@ -6,7 +6,7 @@ import { renderizarRuta } from '../../test/renderizarRuta'
 
 // Datos de la API simulada (src/mocks/datos.ts): OT-0001 asignada a Cuadrilla Norte para hoy,
 // OT-0002 en pausa por UTE (también de Norte, para hoy) y OT-0003 pendiente sin cuadrilla.
-// Cuadrilla Centro está inactiva.
+// Cuadrilla Centro está inactiva. Cuadrilla Oeste está activa pero no tiene técnicos.
 const ID_JEFATURA = 1
 const ID_OPERADOR = 3
 const DIA = 86_400_000
@@ -147,6 +147,36 @@ describe('asignar OTs desde el tablero (#41)', () => {
 
     await within(dialogo).findByRole('option', { name: /Cuadrilla Norte/ })
     expect(within(dialogo).queryByRole('option', { name: /Cuadrilla Centro/ })).toBeNull()
+  })
+
+  it('cuadrillaSinTecnicosActivos_laMarcaAdvierteYDejaAsignar', async () => {
+    // #124: la Jefatura decide; el aviso solo sale al elegirla.
+    renderizarRuta('/pendientes')
+    const dialogo = await abrirDialogo(['OT-0003'])
+
+    expect(
+      await within(dialogo).findByRole('option', {
+        name: 'Cuadrilla Oeste — 0 OTs (sin técnicos activos)',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialogo).getByRole('option', { name: 'Cuadrilla Sur — 0 OTs' }),
+    ).toBeInTheDocument()
+    expect(within(dialogo).queryByRole('status')).not.toBeInTheDocument()
+
+    fireEvent.change(within(dialogo).getByLabelText('Cuadrilla'), { target: { value: '4' } })
+
+    expect(within(dialogo).getByRole('status')).toHaveTextContent(
+      'Cuadrilla Oeste no tiene técnicos activos: nadie va a ver esta OT en «Mis OTs» hasta que le sumes uno. Podés asignar igual.',
+    )
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Asignar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(base.ordenes.find((o) => o.id === 3)).toMatchObject({
+      estado: 'ASIGNADA',
+      idCuadrilla: 4,
+    })
   })
 
   it('fechaAnterior_muestraElErrorEnElCampoYNoAsigna', async () => {
