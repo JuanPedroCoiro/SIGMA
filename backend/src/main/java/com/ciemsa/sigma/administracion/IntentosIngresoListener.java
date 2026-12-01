@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Lleva la cuenta de los intentos de ingreso para el bloqueo temporal (CU-12 4c) y deja en el log
- * técnico (#95) el bloqueo y los ingresos. Solo ids: nunca el correo ni la contraseña.
+ * técnico (#95) el bloqueo y los ingresos. Solo ids: nunca el correo ni la contraseña. Bloquea la
+ * fila del usuario: dos intentos simultáneos se esperan en lugar de chocar por la versión, que
+ * terminaba en un 500 (#58).
  */
 @Slf4j
 @Component
@@ -42,7 +44,7 @@ public class IntentosIngresoListener {
   public void alFallar(AuthenticationFailureBadCredentialsEvent evento) {
     String correo = Usuario.normalizarCorreo(evento.getAuthentication().getName());
     usuarioRepository
-        .findByCorreo(correo)
+        .findConBloqueoByCorreo(correo)
         .ifPresentOrElse(
             usuario -> {
               Instant ahora = Instant.now(clock);
@@ -64,7 +66,9 @@ public class IntentosIngresoListener {
   @Transactional
   public void alIngresar(AuthenticationSuccessEvent evento) {
     if (evento.getAuthentication().getPrincipal() instanceof UsuarioAutenticado autenticado) {
-      usuarioRepository.findById(autenticado.getId()).ifPresent(Usuario::registrarIngresoExitoso);
+      usuarioRepository
+          .findConBloqueoById(autenticado.getId())
+          .ifPresent(Usuario::registrarIngresoExitoso);
       log.info("Ingreso del usuario {}", autenticado.getId());
     }
   }
