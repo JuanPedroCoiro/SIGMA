@@ -47,9 +47,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  /* Las teselas de OSM son claras: se invierten para no dejar un bloque blanco (HU-11 define
-     una capa oscura propia). */
-  .mapa-instalaciones .leaflet-tile-pane {
+  /* Las teselas de OSM son claras: se invierten para no dejar un bloque blanco. La foto
+     satelital no se invierte (#48). */
+  .mapa-instalaciones.mapa-capa-plano .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9);
   }
 
