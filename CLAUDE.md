@@ -65,7 +65,7 @@ Reglas del núcleo:
 
 ## API
 
-- REST bajo `/api/v1`, con recursos en plural y kebab-case (`/api/v1/ordenes-trabajo`). Las acciones son subrecursos con `POST` (`/api/v1/ordenes-trabajo/{id}/asignar`).
+- REST bajo `/api/v1`, con recursos en plural y kebab-case (`/api/v1/ordenes`, `/api/v1/mis-ots/pendientes-sin-asignar`). Las acciones son subrecursos con `POST` (`/api/v1/ordenes/{id}/asignar`).
 - Errores con `ProblemDetail`.
 - Listados paginados con `?page&size&sort`, respuesta `PageResponse<T>`, 20 por defecto y máximo 100. Los catálogos chicos no se paginan.
 - Seguridad: Spring Security con sesión por cookie + CSRF.

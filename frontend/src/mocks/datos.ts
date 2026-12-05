@@ -1,7 +1,10 @@
 import type {
+  CierreTecnico,
   EstadoIncidente,
   EstadoOT,
+  MomentoFoto,
   MotivoPausa,
+  Observacion,
   OrigenIncidente,
   PausaOT,
   Prioridad,
@@ -38,10 +41,19 @@ export type InstalacionSimulada = {
   codigo: string
   nombre: string
   rutaZona: string
+  /**
+   * Ficticia, para «Mis OTs» (HU-07) y la ficha (HU-10). Las importadas de una planilla no la
+   * traen: sin cargar, la ficha dice «Sin datos» (2b).
+   */
+  direccion?: string | null
   latitud: number
   longitud: number
   /** La instalación es de un organismo sin reglas de SLA: su OT queda «SLA sin definir» (8a). */
   sinReglaSla?: boolean
+  /** Se completa después de la importación (HU-10, 2b): sin cargar, la ficha dice «Sin datos». */
+  tipo?: string | null
+  /** Sin el campo, activa. */
+  activa?: boolean
 }
 
 /** Se guardan solo los ids: los nombres se buscan al responder, como hace el backend. */
@@ -63,6 +75,28 @@ export type OrdenSimulada = {
   idInstalacion: number
   /** El incidente que la originó; null si es preventiva. */
   idIncidente: number | null
+  /** Cuándo la inició el técnico (HU-07); null si no empezó. */
+  iniciadaEn: string | null
+  /** El cierre técnico con su identificador de operación (R8); null si no se cerró. */
+  cierre: CierreSimulado | null
+  /** Qué cuadrilla la tuvo y cuándo (HU-20). Sin el campo, ninguna. */
+  tramos?: TramoSimulado[]
+  /** Anulación, para el historial (HU-10). En el backend la fecha es modificado_en. */
+  motivoAnulacion?: string
+  anuladaEn?: string
+  /** La última observación de la Jefatura (HU-09); sin observar, no está o es null. */
+  observacion?: Observacion | null
+  /** Cuándo se validó (HU-09); sin validar, no está o es null. */
+  validadaEn?: string | null
+}
+
+export type CierreSimulado = CierreTecnico & { idOperacion: string }
+
+/** Un tramo de cuadrilla de la OT (HU-20): `hasta` es null mientras la cuadrilla la tiene. */
+export type TramoSimulado = {
+  idCuadrilla: number
+  desde: string
+  hasta: string | null
 }
 
 export type IncidenteSimulado = {
@@ -89,6 +123,12 @@ export type FotoSimulada = {
   subidaEn: string
 }
 
+/** Una foto del cierre técnico (#90). Sin contenido: la imagen es un marcador. */
+export type FotoCierreSimulada = Omit<FotoSimulada, 'idIncidente'> & {
+  idOrdenTrabajo: number
+  momento: MomentoFoto
+}
+
 type Base = {
   usuarios: UsuarioSimulado[]
   cuadrillas: CuadrillaSimulada[]
@@ -97,6 +137,7 @@ type Base = {
   incidentes: IncidenteSimulado[]
   categorias: CategoriaSimulada[]
   fotos: FotoSimulada[]
+  fotosCierre: FotoCierreSimulada[]
   /** Usuario con la sesión abierta, o null. */
   idSesion: number | null
 }
@@ -104,8 +145,12 @@ type Base = {
 // Con versión: cuando cambia la forma de los datos se sube, y la base vieja guardada en la
 // pestaña se descarta en lugar de mezclarse con la nueva (#61). v3: fechaEjecucion (#41). v4:
 // categorías de falla e instalación sin regla de SLA (#40). v5: detalle de OT con instalación,
-// cuadrilla e incidente (#57). v6: fotos del incidente (#71).
-const CLAVE_ALMACEN = 'sigma.apiSimulada.v6'
+// cuadrilla e incidente (#57). v6: fotos del incidente (#71). v7: inicio y cierre técnico, y
+// dirección de la instalación (HU-07). v8: tipo y activa de la instalación (HU-10, #92). v9: OTs
+// terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92). v10:
+// observación y fecha de validación de la OT (HU-09, #91). v11: tramos de cuadrilla de la OT
+// (HU-20, #93).
+const CLAVE_ALMACEN = 'sigma.apiSimulada.v11'
 
 const NOMBRES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fabián', 'Gabriela', 'Hernán']
 const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Duarte']
@@ -146,9 +191,13 @@ function crearInstalaciones(): InstalacionSimulada[] {
       codigo: `INST-${String(numero).padStart(3, '0')}`,
       nombre: sinReglaSla ? 'Cruce Peñarol (sin regla de SLA)' : `Cruce Ficticio ${numero}`,
       rutaZona: RUTAS[i % RUTAS.length],
+      // INST-002 sin dirección: la ficha muestra «Sin datos» (HU-10, 2b).
+      direccion: numero === 2 ? null : `Calle Ficticia ${numero * 100} esq. Avenida de Prueba`,
       latitud: Number((-34.9 + i * 0.012345).toFixed(6)),
       longitud: Number((-56.2 + i * 0.023456).toFixed(6)),
       ...(sinReglaSla && { sinReglaSla }),
+      // Solo la primera tiene tipo: las demás muestran «Sin datos» en la ficha.
+      ...(numero === 1 && { tipo: 'Semáforo vehicular' }),
     }
   })
 }
@@ -216,6 +265,9 @@ function crearOrdenes(): OrdenSimulada[] {
       prioridad: 'MEDIA',
       idInstalacion: 1,
       idIncidente: 1,
+      iniciadaEn: null,
+      cierre: null,
+      tramos: [{ idCuadrilla: 1, desde: haceHoras(2), hasta: null }],
     },
     {
       id: 2,
@@ -231,6 +283,9 @@ function crearOrdenes(): OrdenSimulada[] {
       prioridad: 'ALTA',
       idInstalacion: 2,
       idIncidente: 2,
+      iniciadaEn: null,
+      cierre: null,
+      tramos: [{ idCuadrilla: 1, desde: haceHoras(30), hasta: null }],
     },
     {
       id: 3,
@@ -246,8 +301,64 @@ function crearOrdenes(): OrdenSimulada[] {
       prioridad: 'MEDIA',
       idInstalacion: 3,
       idIncidente: 3,
+      iniciadaEn: null,
+      cierre: null,
     },
+    // Historial de INST-001 (HU-10): una cerrada técnicamente, una validada y una preventiva
+    // anulada, de días anteriores.
+    terminada(4, 'CERRADA_TECNICA', 5, 72, {
+      iniciadaEn: haceHoras(71),
+      cierre: {
+        cerradaEn: haceHoras(70),
+        diagnostico: 'Cable de alimentación cortado',
+        solucion: 'Se reemplazó el tramo de cable',
+        observaciones: null,
+        idOperacion: 'historial-ot-4',
+      },
+    }),
+    terminada(5, 'VALIDADA', 6, 240, {
+      iniciadaEn: haceHoras(238),
+      cierre: {
+        cerradaEn: haceHoras(236),
+        diagnostico: 'Lámpara verde quemada',
+        solucion: 'Cambio de lámpara',
+        observaciones: 'Quedó funcionando',
+        idOperacion: 'historial-ot-5',
+      },
+    }),
+    terminada(6, 'ANULADA', null, 120, {
+      motivoAnulacion: 'Duplicada: misma falla que OT-0004',
+      anuladaEn: haceHoras(119),
+    }),
   ]
+}
+
+/** Una OT terminada de INST-001, de la cuadrilla Norte, generada hace `horas` horas. */
+function terminada(
+  id: number,
+  estado: EstadoOT,
+  idIncidente: number | null,
+  horas: number,
+  datos: Partial<OrdenSimulada>,
+): OrdenSimulada {
+  return {
+    id,
+    numero: `OT-${String(id).padStart(4, '0')}`,
+    estado,
+    idCuadrilla: 1,
+    fechaEjecucion: null,
+    inicioSla: idIncidente === null ? null : haceHoras(horas),
+    fechaLimite: null,
+    creadaEn: haceHoras(horas),
+    estadoAnteriorPausa: null,
+    pausas: [],
+    prioridad: idIncidente === null ? null : 'MEDIA',
+    idInstalacion: 1,
+    idIncidente,
+    iniciadaEn: null,
+    cierre: null,
+    ...datos,
+  }
 }
 
 /** Los incidentes de OT-0001 a OT-0003 (con OT) y uno en espera de un tercero (#38). */
@@ -305,6 +416,81 @@ function crearIncidentes(): IncidenteSimulado[] {
       causa: 'Corte de energía en la zona',
       creadoEn: haceHoras(3),
     },
+    // Los de las OTs terminadas OT-0004 y OT-0005, y uno de INST-004 cerrado sin OT (HU-10).
+    {
+      id: 5,
+      numero: 'INC-0005',
+      estado: 'CON_OT',
+      origen: 'MONITOREO',
+      idCategoriaFalla: 5,
+      prioridad: 'MEDIA',
+      idInstalacion: 1,
+      descripcion: 'El cruce quedó sin energía',
+      tercero: null,
+      causa: null,
+      creadoEn: haceHoras(72),
+    },
+    {
+      id: 6,
+      numero: 'INC-0006',
+      estado: 'CON_OT',
+      origen: 'RECLAMO_ORGANISMO',
+      idCategoriaFalla: 2,
+      prioridad: 'MEDIA',
+      idInstalacion: 1,
+      descripcion: 'Lámpara verde quemada en el semáforo peatonal',
+      tercero: null,
+      causa: null,
+      creadoEn: haceHoras(240),
+    },
+    {
+      id: 7,
+      numero: 'INC-0007',
+      estado: 'CERRADO_SIN_OT',
+      origen: 'MONITOREO',
+      idCategoriaFalla: 1,
+      prioridad: 'ALTA',
+      idInstalacion: 4,
+      descripcion: 'Semáforo apagado',
+      tercero: 'UTE',
+      causa: 'Corte programado',
+      creadoEn: haceHoras(96),
+    },
+  ]
+}
+
+// Fotos solo en entradas del historial (HU-10): las del incidente y del cierre de OT-0005 validada
+// y la de INC-0004 en espera de tercero. Sin contenido: la imagen es el marcador.
+function crearFotos(): FotoSimulada[] {
+  const foto = (id: number, idIncidente: number, nombreOriginal: string, horas: number) => ({
+    id,
+    idIncidente,
+    nombreOriginal,
+    tipo: 'image/jpeg',
+    tamanioBytes: 180_000,
+    subidaEn: haceHoras(horas),
+  })
+  return [
+    foto(1, 6, 'semaforo-peatonal.jpg', 240),
+    foto(2, 6, 'lampara-verde.jpg', 240),
+    foto(3, 4, 'cruce-sin-energia.jpg', 3),
+  ]
+}
+
+function crearFotosCierre(): FotoCierreSimulada[] {
+  const foto = (id: number, momento: MomentoFoto, nombreOriginal: string) => ({
+    id,
+    idOrdenTrabajo: 5,
+    momento,
+    nombreOriginal,
+    tipo: 'image/jpeg',
+    tamanioBytes: 150_000,
+    subidaEn: haceHoras(236),
+  })
+  return [
+    foto(1, 'ANTES', 'antes.jpg'),
+    foto(2, 'DURANTE', 'cambio-lampara.jpg'),
+    foto(3, 'DESPUES', 'despues.jpg'),
   ]
 }
 
@@ -350,7 +536,8 @@ function crearBaseInicial(): Base {
     ordenes: crearOrdenes(),
     incidentes: crearIncidentes(),
     categorias: crearCategorias(),
-    fotos: [],
+    fotos: crearFotos(),
+    fotosCierre: crearFotosCierre(),
     idSesion: null,
   }
 }

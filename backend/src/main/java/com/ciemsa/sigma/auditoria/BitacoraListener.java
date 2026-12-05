@@ -4,11 +4,15 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.ACTIVACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.ALTA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.ANULACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.ASIGNACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_CUADRILLA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_ESTADO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CIERRE_SIN_OT;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.DESACTIVACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.FOTOS_AGREGADAS;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.GENERACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.LIBERACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.MODIFICACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.OBSERVACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.PAUSA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REANUDACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REASIGNACION;
@@ -24,17 +28,21 @@ import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaCreada;
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaDesactivada;
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaModificada;
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.ContrasenaRestablecida;
+import com.ciemsa.sigma.administracion.eventos.EventosUsuario.CuadrillaCambiada;
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioActivado;
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioCreado;
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioDesactivado;
 import com.ciemsa.sigma.administracion.eventos.EventosUsuario.UsuarioModificado;
 import com.ciemsa.sigma.ot.domain.EstadoIncidente;
 import com.ciemsa.sigma.ot.domain.EstadoOrdenCambiado;
+import com.ciemsa.sigma.ot.domain.FotosIncidenteAgregadas;
 import com.ciemsa.sigma.ot.domain.IncidenteCerradoSinOt;
 import com.ciemsa.sigma.ot.domain.IncidenteRegistrado;
 import com.ciemsa.sigma.ot.domain.OrdenAnulada;
 import com.ciemsa.sigma.ot.domain.OrdenAsignada;
 import com.ciemsa.sigma.ot.domain.OrdenGenerada;
+import com.ciemsa.sigma.ot.domain.OrdenLiberada;
+import com.ciemsa.sigma.ot.domain.OrdenObservada;
 import com.ciemsa.sigma.ot.domain.OrdenPausada;
 import com.ciemsa.sigma.ot.domain.OrdenReanudada;
 import java.util.LinkedHashMap;
@@ -56,7 +64,10 @@ class BitacoraListener {
 
   // --- Incidentes ---
 
-  /** Con los datos que lo clasifican (#80); la descripción no, porque es texto libre y largo. */
+  /**
+   * Con los datos que lo clasifican (#80) y el estado inicial (#86), como CIERRE_SIN_OT guarda el
+   * suyo; la descripción no, porque es texto libre y largo.
+   */
   @EventListener
   public void on(IncidenteRegistrado e) {
     auditoria.registrar(
@@ -75,6 +86,8 @@ class BitacoraListener {
             e.origen(),
             "prioridad",
             e.prioridad(),
+            "estado",
+            e.estado(),
             "tercero",
             e.tercero(),
             "causa",
@@ -91,6 +104,22 @@ class BitacoraListener {
         e.ocurridoEn(),
         null,
         valores("estado", EstadoIncidente.CERRADO_SIN_OT));
+  }
+
+  /**
+   * Cada subida de fotos, también la que sigue al registro: el frontend sube las fotos en un pedido
+   * aparte (#127). Solo la cantidad y los ids: el nombre del archivo puede traer datos personales.
+   */
+  @EventListener
+  public void on(FotosIncidenteAgregadas e) {
+    auditoria.registrar(
+        INCIDENTE,
+        e.idIncidente(),
+        FOTOS_AGREGADAS,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("cantidad", e.idsAdjunto().size(), "idsAdjunto", e.idsAdjunto()));
   }
 
   // --- Órdenes de trabajo ---
@@ -163,6 +192,36 @@ class BitacoraListener {
         valores("motivo", e.motivo(), "fechaLimite", e.fechaLimite()));
   }
 
+  /** La cuadrilla que tenía la OT queda como valor anterior: ahora no la tiene nadie (HU-20). */
+  @EventListener
+  public void on(OrdenLiberada e) {
+    auditoria.registrar(
+        ORDEN_TRABAJO,
+        e.idOrdenTrabajo(),
+        LIBERACION,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        valores("idCuadrilla", e.idCuadrilla()),
+        null);
+  }
+
+  /**
+   * La Jefatura observó la OT cerrada (HU-09, CU-5 4a): el motivo queda como valor nuevo. El paso
+   * de Cerrada técnica a Asignada lo registra el EstadoOrdenCambiado; validar queda solo como ese
+   * cambio de estado, a VALIDADA.
+   */
+  @EventListener
+  public void on(OrdenObservada e) {
+    auditoria.registrar(
+        ORDEN_TRABAJO,
+        e.idOrdenTrabajo(),
+        OBSERVACION,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("motivo", e.motivo()));
+  }
+
   @EventListener
   public void on(OrdenAnulada e) {
     auditoria.registrar(
@@ -229,6 +288,19 @@ class BitacoraListener {
         e.ocurridoEn(),
         valores("activo", false),
         valores("activo", true));
+  }
+
+  /** HU-20: quién (el técnico), cuándo y de qué cuadrilla a cuál. */
+  @EventListener
+  public void on(CuadrillaCambiada e) {
+    auditoria.registrar(
+        USUARIO,
+        e.idCuenta(),
+        CAMBIO_CUADRILLA,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        valores("idCuadrilla", e.idCuadrillaAnterior()),
+        valores("idCuadrilla", e.idCuadrillaNueva()));
   }
 
   // --- Cuadrillas ---

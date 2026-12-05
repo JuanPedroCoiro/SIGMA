@@ -1,13 +1,16 @@
 package com.ciemsa.sigma.shared.api;
 
 import com.ciemsa.sigma.shared.domain.ConflictoException;
+import com.ciemsa.sigma.shared.domain.DomainException;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
+import com.ciemsa.sigma.shared.logs.IdCorrelacionFilter;
 import com.ciemsa.sigma.shared.seguridad.CuentaBloqueadaException;
 import java.net.URI;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -42,24 +45,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(NoEncontradoException.class)
   ProblemDetail noEncontrado(NoEncontradoException ex) {
-    return problema(HttpStatus.NOT_FOUND, ex.getTipo(), "Recurso no encontrado", ex.getMessage());
+    return negocio(HttpStatus.NOT_FOUND, "Recurso no encontrado", ex);
   }
 
   @ExceptionHandler(ConflictoException.class)
   ProblemDetail conflicto(ConflictoException ex) {
-    return problema(
-        HttpStatus.CONFLICT, ex.getTipo(), "Conflicto con el estado actual", ex.getMessage());
+    return negocio(HttpStatus.CONFLICT, "Conflicto con el estado actual", ex);
   }
 
+  /** Una transición inválida suma {@code estadoActual} (CU-3 8b). */
   @ExceptionHandler(ReglaNegocioException.class)
   ProblemDetail reglaNegocio(ReglaNegocioException ex) {
-    return problema(
-        HttpStatus.BAD_REQUEST, ex.getTipo(), "Regla de negocio no cumplida", ex.getMessage());
+    return negocio(HttpStatus.BAD_REQUEST, "Regla de negocio no cumplida", ex);
   }
 
-  /** Dos usuarios editaron el mismo registro: el segundo no pisa los cambios del primero. */
+  /**
+   * Dos usuarios editaron el mismo registro: el segundo no pisa los cambios del primero. Queda como
+   * WARN en el log técnico (#95): es raro, pero está manejado.
+   */
   @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
   ProblemDetail edicionConcurrente(ObjectOptimisticLockingFailureException ex) {
+    log.warn(
+        "Edición concurrente rechazada: {} {}", ex.getPersistentClassName(), ex.getIdentifier());
     return problema(
         HttpStatus.CONFLICT,
         "edicion-concurrente",
@@ -187,15 +194,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   // --- Último recurso ---
 
-  /** 500 sin exponer detalles internos; el detalle queda en el log. */
+  /**
+   * 500 sin exponer detalles internos; el detalle queda en el log como ERROR. La respuesta lleva el
+   * id de correlación para buscar ese log cuando el usuario reporta el error (#95).
+   */
   @ExceptionHandler(Exception.class)
   ProblemDetail inesperado(Exception ex) {
     log.error("Error no controlado", ex);
-    return problema(
-        HttpStatus.INTERNAL_SERVER_ERROR,
-        "interno",
-        "Error interno",
-        "Ocurrió un error inesperado.");
+    ProblemDetail problema =
+        problema(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "interno",
+            "Error interno",
+            "Ocurrió un error inesperado.");
+    problema.setProperty("idCorrelacion", MDC.get(IdCorrelacionFilter.MDC_ID_CORRELACION));
+    return problema;
+  }
+
+  /** Con el type de la excepción y sus propiedades extra. */
+  private static ProblemDetail negocio(HttpStatus status, String titulo, DomainException ex) {
+    ProblemDetail problema = problema(status, ex.getTipo(), titulo, ex.getMessage());
+    ex.getPropiedades().forEach(problema::setProperty);
+    return problema;
   }
 
   private static ProblemDetail problema(

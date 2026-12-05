@@ -71,7 +71,10 @@ public class UsuarioController {
     return usuarioService.obtener(id);
   }
 
-  /** CU-13d: baja lógica. Si es un técnico, avisa cuántas OTs tiene su cuadrilla (3a). */
+  /**
+   * CU-13d: baja lógica. Si es un técnico, avisa cuántas OTs tiene su cuadrilla (3a) y cuántos
+   * técnicos activos le quedan (#61).
+   */
   @PostMapping("/{id}/desactivar")
   public DesactivacionResponse desactivar(@PathVariable Long id) {
     return usuarioService.desactivar(id);

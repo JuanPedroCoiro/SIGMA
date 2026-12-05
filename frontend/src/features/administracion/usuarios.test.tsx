@@ -230,6 +230,24 @@ describe('usuarios (CU-13)', () => {
     expect(base.usuarios.find((u) => u.id === ID_TECNICO)?.activo).toBe(false)
   })
 
+  it('desactivar_ultimoTecnicoDeLaCuadrilla_avisaQueSeQuedaSinTecnicos', async () => {
+    // Que el técnico de prueba sea el único activo de Norte y que Norte no tenga OTs abiertas.
+    base.usuarios
+      .filter((u) => u.idCuadrilla === 1 && u.id !== ID_TECNICO)
+      .forEach((u) => (u.activo = false))
+    base.ordenes.filter((o) => o.idCuadrilla === 1).forEach((o) => (o.estado = 'ANULADA'))
+    renderizarRuta(`/usuarios/${ID_TECNICO}`)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }))
+
+    const aviso = await screen.findByRole('dialog', { name: 'Usuario desactivado' })
+    expect(aviso).toHaveTextContent(
+      'Cuadrilla Norte se quedó sin técnicos activos: no le asignes OTs hasta sumarle uno.',
+    )
+    expect(aviso).not.toHaveTextContent('OTs asignadas')
+  })
+
   it('detalle_propioUsuario_noOfreceDesactivar', async () => {
     renderizarRuta(`/usuarios/${ID_JEFATURA}`)
 

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -15,6 +17,8 @@ class OrdenTrabajoTest {
   private static final Instant LIMITE = Instant.parse("2026-11-02T21:00:00Z");
   private static final LocalDate FECHA = LocalDate.parse("2026-11-03");
   private static final Long USUARIO = 3L;
+  private static final CierreTecnico CIERRE =
+      new CierreTecnico("Lámpara roja quemada", "Cambio de lámpara", "Quedó funcionando");
 
   // --- Vencimiento (condición derivada) ---
 
@@ -63,7 +67,8 @@ class OrdenTrabajoTest {
     OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
     ot.asignar(7L, FECHA, INICIO);
     ot.iniciar(INICIO);
-    ot.cerrarTecnicamente(INICIO);
+    ot.cerrarTecnicamente(
+        new CierreTecnico("Lámpara quemada", "Cambio de lámpara", null), UUID.randomUUID(), INICIO);
 
     assertThat(ot.estaVencida(LIMITE.plusSeconds(1))).isFalse();
   }
@@ -195,6 +200,232 @@ class OrdenTrabajoTest {
     assertThat(ot.extraerEventos(4L)).isEmpty();
   }
 
+  // --- Inicio y cierre técnico (HU-07) ---
+
+  @Test
+  void iniciar_registraLaHoraDeInicio() {
+    OrdenTrabajo ot = correctiva(null);
+    ot.asignar(7L, FECHA, INICIO);
+    Instant iniciada = INICIO.plusSeconds(600);
+
+    ot.iniciar(iniciada);
+
+    assertThat(ot.getIniciadaEn()).isEqualTo(iniciada);
+    assertThat(ot.getCerradaEn()).isNull();
+    assertThat(ot.getCierre()).isNull();
+  }
+
+  @Test
+  void iniciar_otraVezTrasUnaObservacion_conservaElPrimerInicio() {
+    OrdenTrabajo ot = correctiva(null);
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.observar("Falta la foto del después", INICIO.plusSeconds(120));
+
+    ot.iniciar(INICIO.plusSeconds(180));
+
+    assertThat(ot.getIniciadaEn()).isEqualTo(INICIO);
+  }
+
+  @Test
+  void iniciar_transicionInvalida_noRegistraElInicio() {
+    OrdenTrabajo ot = correctiva(null);
+
+    assertThatThrownBy(() -> ot.iniciar(INICIO)).isInstanceOf(TransicionInvalidaException.class);
+    assertThat(ot.getIniciadaEn()).isNull();
+  }
+
+  @Test
+  void cerrarTecnicamente_guardaLosDatosLaFechaYLaOperacion() {
+    OrdenTrabajo ot = enProceso();
+    UUID operacion = UUID.randomUUID();
+    Instant cerrada = INICIO.plusSeconds(3600);
+
+    ot.cerrarTecnicamente(CIERRE, operacion, cerrada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getCierre()).isEqualTo(CIERRE);
+    assertThat(ot.getCerradaEn()).isEqualTo(cerrada);
+    assertThat(ot.getIdOperacionCierre()).isEqualTo(operacion);
+    assertThat(ot.cerradaCon(operacion)).isTrue();
+    assertThat(ot.cerradaCon(UUID.randomUUID())).isFalse();
+    assertThat(ot.cerradaCon(null)).isFalse();
+  }
+
+  @Test
+  void cerrarTecnicamente_desdeAsignada_lanzaTransicionInvalidaSinGuardarDatos() {
+    OrdenTrabajo ot = correctiva(null);
+    ot.asignar(7L, FECHA, INICIO);
+    UUID operacion = UUID.randomUUID();
+
+    assertThatThrownBy(() -> ot.cerrarTecnicamente(CIERRE, operacion, INICIO))
+        .isInstanceOf(TransicionInvalidaException.class);
+    assertThat(ot.getCierre()).isNull();
+    assertThat(ot.cerradaCon(operacion)).isFalse();
+  }
+
+  @Test
+  void extraerEventos_cerrar_cambioDeEstadoACerradaTecnica() {
+    OrdenTrabajo ot = enProceso();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant cerrada = INICIO.plusSeconds(3600);
+
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), cerrada);
+
+    assertThat(ot.extraerEventos(USUARIO))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.EN_PROCESO, EstadoOT.CERRADA_TECNICA, USUARIO, cerrada));
+  }
+
+  // --- Validar u observar (HU-09) ---
+
+  @Test
+  void extraerEventos_observar_cambioDeEstadoYOrdenObservadaConElMotivo() {
+    OrdenTrabajo ot = enProceso();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.extraerEventos(USUARIO);
+    Instant observada = INICIO.plusSeconds(120);
+
+    ot.observar("  Falta la foto del después  ", observada);
+
+    assertThat(ot.extraerEventos(4L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.ASIGNADA, 4L, observada),
+            new OrdenObservada(99L, "Falta la foto del después", 4L, observada));
+  }
+
+  @Test
+  void observar_motivoDeMasDe500_lanzaReglaNegocioSinEventos() {
+    OrdenTrabajo ot = enProceso();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.extraerEventos(USUARIO);
+
+    assertThatThrownBy(() -> ot.observar("x".repeat(501), INICIO.plusSeconds(120)))
+        .isInstanceOf(ReglaNegocioException.class);
+
+    assertThat(ot.extraerEventos(4L)).isEmpty();
+  }
+
+  @Test
+  void observarYCerrarDeNuevo_elCierreNuevoPisaAlAnteriorYQuedaLaObservacion() {
+    OrdenTrabajo ot = enProceso();
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.observar("Falta la foto del después", INICIO.plusSeconds(120));
+    ot.iniciar(INICIO.plusSeconds(180));
+    CierreTecnico segundo = new CierreTecnico("Lámpara roja quemada", "Cambio y foto", null);
+
+    ot.cerrarTecnicamente(segundo, UUID.randomUUID(), INICIO.plusSeconds(240));
+
+    assertThat(ot.getCierre()).isEqualTo(segundo);
+    assertThat(ot.getCerradaEn()).isEqualTo(INICIO.plusSeconds(240));
+    assertThat(ot.getMotivoObservacion()).isEqualTo("Falta la foto del después");
+  }
+
+  @Test
+  void cerradaEnPlazo_justoEnElLimite_cumple() {
+    OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE);
+
+    assertThat(ot.cerradaEnPlazo()).isTrue();
+  }
+
+  @Test
+  void cerradaEnPlazo_despuesDelLimite_noCumpleAunqueSeValideAntes() {
+    OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.plusSeconds(1));
+
+    ot.validar(LIMITE.plusSeconds(60));
+
+    assertThat(ot.cerradaEnPlazo()).isFalse();
+  }
+
+  @Test
+  void cerradaEnPlazo_sinSlaOSinCerrar_esNull() {
+    OrdenTrabajo sinSla = enProceso();
+    sinSla.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    OrdenTrabajo sinCerrar = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
+
+    assertThat(sinSla.cerradaEnPlazo()).isNull();
+    assertThat(sinCerrar.cerradaEnPlazo()).isNull();
+  }
+
+  @Test
+  void cerradaEnPlazo_observadaYCerradaDeNuevoDespuesDelLimite_noCumple() {
+    // #116: cuenta el último cierre; el observado no resolvió la falla.
+    OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.minusSeconds(3600));
+    assertThat(ot.cerradaEnPlazo()).isTrue();
+
+    ot.observar("Falta la foto del después", LIMITE.minusSeconds(1800));
+    ot.iniciar(LIMITE.minusSeconds(600));
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.plusSeconds(600));
+
+    assertThat(ot.cerradaEnPlazo()).isFalse();
+  }
+
+  @Test
+  void liberar_observada_vuelveAPendienteConLaObservacion() {
+    // #116: la observación sigue con la OT y la ve la cuadrilla que la tome.
+    OrdenTrabajo ot = enProceso();
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    ot.observar("Falta la foto del después", INICIO.plusSeconds(120));
+
+    ot.liberar(INICIO.plusSeconds(180));
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.PENDIENTE);
+    assertThat(ot.getIdCuadrilla()).isNull();
+    assertThat(ot.getMotivoObservacion()).isEqualTo("Falta la foto del después");
+  }
+
+  @Test
+  void momentosFaltantes_soloCuentaLasFotosDelCierrePosteriorALaObservacion() {
+    OrdenTrabajo ot = enProceso();
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    Adjunto antesViejo = foto(MomentoFoto.ANTES, INICIO.plusSeconds(60));
+    Adjunto despuesViejo = foto(MomentoFoto.DESPUES, INICIO.plusSeconds(60));
+    assertThat(ot.momentosFaltantes(List.of(antesViejo, despuesViejo))).isEmpty();
+
+    ot.observar("Las fotos no se ven", INICIO.plusSeconds(120));
+    Adjunto despuesNuevo = foto(MomentoFoto.DESPUES, INICIO.plusSeconds(240));
+
+    assertThat(ot.momentosFaltantes(List.of(antesViejo, despuesViejo, despuesNuevo)))
+        .containsExactly(MomentoFoto.ANTES);
+  }
+
+  @Test
+  void momentosFaltantes_conSoloDurante_faltanAntesYDespues() {
+    OrdenTrabajo ot = enProceso();
+
+    assertThat(ot.momentosFaltantes(List.of(foto(MomentoFoto.DURANTE, INICIO))))
+        .containsExactly(MomentoFoto.ANTES, MomentoFoto.DESPUES);
+  }
+
+  private static Adjunto foto(MomentoFoto momento, Instant creadaEn) {
+    Adjunto foto = Adjunto.fotoDeCierre(1L, momento, "f.jpg", TipoImagen.JPEG, 10, "x", 5L);
+    ReflectionTestUtils.setField(foto, "creadoEn", creadaEn);
+    return foto;
+  }
+
+  private static OrdenTrabajo enProceso() {
+    OrdenTrabajo ot = correctiva(null);
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    return ot;
+  }
+
   private static OrdenTrabajo correctiva(ReglaSLA regla) {
     return Incidente.registrar(10L, OrigenIncidente.MONITOREO, 2L, Prioridad.ALTA, "Apagado", 3L)
         .generarOrdenCorrectiva(INICIO, regla);
@@ -285,5 +516,91 @@ class OrdenTrabajoTest {
     assertThatThrownBy(() -> ot.anular(" ", 3L, INICIO.plusSeconds(3600)))
         .isInstanceOf(ReglaNegocioException.class);
     assertThat(ot.tramoAbierto()).isPresent();
+  }
+
+  // --- Tomar y liberar (HU-20) ---
+
+  @Test
+  void tomar_pendiente_abreElTramoConLaFechaDeHoy() {
+    OrdenTrabajo ot = correctiva(null);
+
+    ot.tomar(7L, FECHA, INICIO);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.ASIGNADA);
+    assertThat(ot.getIdCuadrilla()).isEqualTo(7L);
+    assertThat(ot.getFechaEjecucion()).isEqualTo(FECHA);
+    assertThat(ot.tramoAbierto())
+        .hasValueSatisfying(tramo -> assertThat(tramo.getIdCuadrilla()).isEqualTo(7L));
+  }
+
+  @Test
+  void tomar_yaAsignada_lanzaTransicionInvalidaYNoLaQuita() {
+    OrdenTrabajo ot = correctiva(null);
+    ot.tomar(7L, FECHA, INICIO);
+
+    assertThatThrownBy(() -> ot.tomar(8L, FECHA, INICIO.plusSeconds(1)))
+        .isInstanceOf(TransicionInvalidaException.class);
+    assertThat(ot.getIdCuadrilla()).isEqualTo(7L);
+    assertThat(ot.getTramos()).hasSize(1);
+  }
+
+  @Test
+  void extraerEventos_tomar_cambioDeEstadoYAsignacionSinCuadrillaAnterior() {
+    OrdenTrabajo ot = correctiva(null);
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+
+    ot.tomar(7L, FECHA, INICIO);
+
+    assertThat(ot.extraerEventos(5L))
+        .containsExactly(
+            new EstadoOrdenCambiado(99L, EstadoOT.PENDIENTE, EstadoOT.ASIGNADA, 5L, INICIO),
+            new OrdenAsignada(99L, null, 7L, null, FECHA, 5L, INICIO));
+  }
+
+  @Test
+  void liberar_enProceso_quitaCuadrillaYFechaYConservaElInicio() {
+    OrdenTrabajo ot = enProceso();
+    Instant liberada = INICIO.plusSeconds(3600);
+
+    ot.liberar(liberada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.PENDIENTE);
+    assertThat(ot.getIdCuadrilla()).isNull();
+    assertThat(ot.getFechaEjecucion()).isNull();
+    assertThat(ot.getIniciadaEn()).isEqualTo(INICIO);
+    assertThat(ot.tramoAbierto()).isEmpty();
+  }
+
+  @Test
+  void extraerEventos_liberar_cambioDeEstadoYOrdenLiberadaConLaCuadrilla() {
+    OrdenTrabajo ot = enProceso();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant liberada = INICIO.plusSeconds(3600);
+
+    ot.liberar(liberada);
+
+    assertThat(ot.extraerEventos(5L))
+        .containsExactly(
+            new EstadoOrdenCambiado(99L, EstadoOT.EN_PROCESO, EstadoOT.PENDIENTE, 5L, liberada),
+            new OrdenLiberada(99L, 7L, 5L, liberada));
+  }
+
+  @Test
+  void liberarYTomarOtraCuadrilla_dosTramosYElPrimerInicio() {
+    OrdenTrabajo ot = enProceso();
+    Instant liberada = INICIO.plusSeconds(3600);
+    Instant tomada = INICIO.plusSeconds(7200);
+
+    ot.liberar(liberada);
+    ot.tomar(8L, FECHA, tomada);
+    ot.iniciar(tomada);
+
+    assertThat(ot.getTramos()).hasSize(2);
+    assertThat(ot.getTramos().getFirst().getHasta()).isEqualTo(liberada);
+    assertThat(ot.tramoAbierto())
+        .hasValueSatisfying(tramo -> assertThat(tramo.getIdCuadrilla()).isEqualTo(8L));
+    assertThat(ot.getIniciadaEn()).isEqualTo(INICIO);
   }
 }

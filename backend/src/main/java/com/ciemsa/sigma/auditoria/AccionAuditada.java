@@ -5,6 +5,7 @@ public enum AccionAuditada {
   // Incidente
   REGISTRO,
   CIERRE_SIN_OT,
+  FOTOS_AGREGADAS,
   // Orden de trabajo
   GENERACION,
   CAMBIO_ESTADO,
@@ -12,11 +13,15 @@ public enum AccionAuditada {
   REASIGNACION,
   PAUSA,
   REANUDACION,
+  LIBERACION,
+  OBSERVACION,
   ANULACION,
   // Usuario y cuadrilla
   ALTA,
   MODIFICACION,
   RESTABLECIMIENTO_CONTRASENA,
   DESACTIVACION,
-  ACTIVACION
+  ACTIVACION,
+  // Usuario: el técnico se cambia de cuadrilla (HU-20)
+  CAMBIO_CUADRILLA
 }

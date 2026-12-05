@@ -3,6 +3,7 @@ import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import {
   esCategoriaOtra,
   ETIQUETA_MOTIVO_ANULACION,
+  LARGO_MAXIMO_OBSERVACION,
   MINIMO_DETALLE_OTRA,
   MOTIVOS_ANULACION,
   MOTIVOS_PAUSA,
@@ -81,6 +82,17 @@ export type ValoresAsignacion = z.output<typeof esquemaAsignacion>
 export type CamposAnulacion = z.input<typeof esquemaAnulacion>
 export type ValoresAnulacion = z.output<typeof esquemaAnulacion>
 
+/** Observación de una OT cerrada (HU-09, CU-5 4a): las reglas de ObservarOtRequest. */
+export const esquemaObservacion = z.object({
+  motivo: z
+    .string()
+    .trim()
+    .min(1, 'Indicá qué hay que corregir.')
+    .max(LARGO_MAXIMO_OBSERVACION, `Máximo ${LARGO_MAXIMO_OBSERVACION} caracteres.`),
+})
+
+export type ValoresObservacion = z.infer<typeof esquemaObservacion>
+
 /**
  * Por defecto zod no corre las reglas entre campos si algún campo ya falló; así, al enviar el
  * formulario vacío, también se marcan la instalación y el tercero. Las reglas toleran campos
@@ -147,3 +159,35 @@ export function crearEsquemaIncidente(categorias: readonly CategoriaFalla[]) {
 type EsquemaIncidente = ReturnType<typeof crearEsquemaIncidente>
 export type CamposIncidente = z.input<EsquemaIncidente>
 export type ValoresIncidente = z.output<EsquemaIncidente>
+
+const MAXIMO_TEXTO_CIERRE = 2000
+
+/**
+ * Cierre técnico (CU-3 pasos 6 a 10): las mismas reglas y mensajes que CerrarOtRequest. Las fotos
+ * las controla el formulario (al menos una), fuera de este esquema.
+ */
+export const esquemaCierre = z
+  .object({
+    diagnostico: z
+      .string()
+      .trim()
+      .min(1, 'Indicá el diagnóstico.')
+      .max(MAXIMO_TEXTO_CIERRE, 'El diagnóstico admite hasta 2000 caracteres.'),
+    solucion: z
+      .string()
+      .trim()
+      .min(1, 'Indicá la solución.')
+      .max(MAXIMO_TEXTO_CIERRE, 'La solución admite hasta 2000 caracteres.'),
+    observaciones: z
+      .string()
+      .trim()
+      .max(MAXIMO_TEXTO_CIERRE, 'Las observaciones admiten hasta 2000 caracteres.'),
+  })
+  .transform((datos) => ({
+    diagnostico: datos.diagnostico,
+    solucion: datos.solucion,
+    observaciones: datos.observaciones || undefined,
+  }))
+
+export type CamposCierre = z.input<typeof esquemaCierre>
+export type ValoresCierre = z.output<typeof esquemaCierre>

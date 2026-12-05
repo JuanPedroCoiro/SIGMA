@@ -15,6 +15,7 @@ import com.ciemsa.sigma.ot.application.OrdenTrabajoConsultaService;
 import com.ciemsa.sigma.shared.domain.ConflictoException;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
+import com.ciemsa.sigma.shared.seguridad.CuadrillaDelUsuario;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import java.time.Clock;
@@ -34,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class UsuarioService {
+public class UsuarioService implements CuadrillaDelUsuario {
 
   private final UsuarioRepository usuarioRepository;
   private final CuadrillaRepository cuadrillaRepository;
@@ -117,6 +118,7 @@ public class UsuarioService {
    * La cuadrilla actual del usuario, leída de la base y no de la sesión (el técnico puede cambiar
    * de cuadrilla con la sesión abierta). Vacío si no existe o no tiene cuadrilla.
    */
+  @Override
   @Transactional(readOnly = true)
   public Optional<Long> idCuadrillaDe(Long idUsuario) {
     return usuarioRepository.findById(idUsuario).map(Usuario::getCuadrilla).map(Cuadrilla::getId);
@@ -179,6 +181,10 @@ public class UsuarioService {
     }
   }
 
+  /**
+   * El conteo de técnicos ya no incluye al que se desactivó: antes de la consulta, Hibernate hace
+   * flush de su baja (modo AUTO).
+   */
   private DesactivacionResponse avisoDesactivacion(Usuario usuario) {
     Cuadrilla cuadrilla = usuario.getCuadrilla();
     if (usuario.getRol() != Rol.TECNICO || cuadrilla == null) {
@@ -186,7 +192,8 @@ public class UsuarioService {
     }
     return new DesactivacionResponse(
         cuadrilla.getNombre(),
-        ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(cuadrilla.getId()));
+        ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(cuadrilla.getId()),
+        usuarioRepository.countByCuadrillaIdAndRolAndActivoTrue(cuadrilla.getId(), Rol.TECNICO));
   }
 
   /**
