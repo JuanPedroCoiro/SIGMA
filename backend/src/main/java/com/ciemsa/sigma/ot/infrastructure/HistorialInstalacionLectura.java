@@ -6,7 +6,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import jakarta.persistence.Tuple;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -156,15 +155,7 @@ public class HistorialInstalacionLectura {
     return ((Number) t.get(columna)).intValue();
   }
 
-  /** El driver devuelve TIMESTAMPTZ como Instant u OffsetDateTime según la versión de Hibernate. */
   private static Instant instante(Tuple t, String columna) {
-    Object valor = t.get(columna);
-    return switch (valor) {
-      case null -> null;
-      case Instant instante -> instante;
-      case OffsetDateTime fecha -> fecha.toInstant();
-      case java.sql.Timestamp marca -> marca.toInstant();
-      default -> throw new IllegalStateException("Fecha inesperada en " + columna + ": " + valor);
-    };
+    return ColumnasNativas.instante(t.get(columna), columna);
   }
 }
