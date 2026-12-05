@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { FichaInstalacionPage } from '../features/activos/pages/FichaInstalacionPage'
 import { InstalacionesPage } from '../features/activos/pages/InstalacionesPage'
+import { MapaPage } from '../features/activos/pages/MapaPage'
 import { CuadrillasPage } from '../features/administracion/pages/CuadrillasPage'
 import { EditarCuadrillaPage } from '../features/administracion/pages/EditarCuadrillaPage'
 import { EditarUsuarioPage } from '../features/administracion/pages/EditarUsuarioPage'
@@ -34,6 +35,8 @@ export const rutas: RouteObject[] = [
             element: <RutaProtegida roles={['JEFATURA', 'OPERADOR']} />,
             children: [
               { path: 'instalaciones', element: <InstalacionesPage /> },
+              // Pantalla del mapa (HU-11, PoC #48). El Técnico se suma si #138 lo decide.
+              { path: 'mapa', element: <MapaPage /> },
               { path: 'pendientes', element: <PendientesPage /> },
               { path: 'incidentes/nuevo', element: <RegistrarIncidentePage /> },
             ],
