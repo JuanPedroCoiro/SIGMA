@@ -18,8 +18,8 @@ public record FichaInstalacion(
 
   /**
    * {@code prioridad} y {@code numeroIncidente} son null en las preventivas; {@code cuadrilla}, si
-   * no está asignada. {@code puedeVerDetalle}: si el usuario actual puede abrir la OT (un técnico,
-   * solo las de su cuadrilla).
+   * no está asignada. {@code puedeVerDetalle}: si el usuario actual puede abrir la OT ({@link
+   * AccesoOt#puedeVer()}: desde #112, cualquiera).
    */
   public record OrdenEnCurso(
       Long id,

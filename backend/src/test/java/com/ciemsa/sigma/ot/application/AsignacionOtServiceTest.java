@@ -184,7 +184,8 @@ class AsignacionOtServiceTest {
         .map(
             o ->
                 new DetalleOt(
-                    o, false, null, List.of(), null, null, null, Map.of(), List.of(), List.of()))
+                    o, false, null, List.of(), null, null, null, Map.of(), List.of(), List.of(),
+                    true))
         .toList();
   }
 }

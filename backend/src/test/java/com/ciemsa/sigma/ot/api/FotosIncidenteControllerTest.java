@@ -358,25 +358,39 @@ class FotosIncidenteControllerTest {
         .andExpect(content().bytes(JPEG));
   }
 
-  @Test
-  void tecnicoDeOtraCuadrilla_otAsignada_403AlListarYAlVer() throws Exception {
+  /**
+   * #112: el técnico ve cualquier OT, también en curso de otra cuadrilla, y las fotos la siguen.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = EstadoOT.class,
+      names = {"ASIGNADA", "EN_PROCESO"})
+  void tecnicoDeOtraCuadrilla_otEnCurso_veLasFotosYLaImagen(EstadoOT estado) throws Exception {
     String url = subirUnaFoto();
-    asignarOt(cuadrilla);
+    if (estado == EstadoOT.ASIGNADA) {
+      asignarOt(cuadrilla);
+    } else {
+      generarOt(ot -> iniciar(ot, cuadrilla));
+    }
 
     mvc.perform(get(FOTOS, incidente.getId()).with(user(tecnicoDeOtraCuadrilla)))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
-    mvc.perform(get(url).with(user(tecnicoDeOtraCuadrilla))).andExpect(status().isForbidden());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(1));
+    mvc.perform(get(url).with(user(tecnicoDeOtraCuadrilla)))
+        .andExpect(status().isOk())
+        .andExpect(content().bytes(JPEG));
   }
 
   @Test
-  void tecnicoDeOtraCuadrilla_otEnProceso_403() throws Exception {
+  void encargadoDeStock_403AlListarYAlVer() throws Exception {
     String url = subirUnaFoto();
-    generarOt(ot -> iniciar(ot, cuadrilla));
+    asignarOt(cuadrilla);
+    UsuarioAutenticado encargado =
+        enSesion(guardarUsuario("Encargado", "stock.fotos@ciemsa.com", Rol.ENCARGADO_STOCK, null));
 
-    mvc.perform(get(FOTOS, incidente.getId()).with(user(tecnicoDeOtraCuadrilla)))
+    mvc.perform(get(FOTOS, incidente.getId()).with(user(encargado)))
         .andExpect(status().isForbidden());
-    mvc.perform(get(url).with(user(tecnicoDeOtraCuadrilla))).andExpect(status().isForbidden());
+    mvc.perform(get(url).with(user(encargado))).andExpect(status().isForbidden());
   }
 
   /** HU-10: revisa el historial del cruce antes de intervenir, aunque lo haya atendido otra. */

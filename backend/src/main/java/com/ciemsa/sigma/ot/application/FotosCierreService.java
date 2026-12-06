@@ -64,7 +64,7 @@ public class FotosCierreService {
     adjuntoRepository.saveAll(adjuntos);
   }
 
-  /** 404 si la OT no existe; 403 si es un técnico y no es de su cuadrilla. */
+  /** 404 si la OT no existe; quién la puede ver lo decide {@link AccesoOt#buscar}. */
   @Transactional(readOnly = true)
   public List<Adjunto> listar(Long idOrdenTrabajo) {
     accesoOt.buscar(idOrdenTrabajo);
