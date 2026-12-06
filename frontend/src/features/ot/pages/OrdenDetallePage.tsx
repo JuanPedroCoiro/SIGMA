@@ -9,6 +9,7 @@ import { AccionesPausa } from '../components/AccionesPausa'
 import { AccionesValidacion } from '../components/AccionesValidacion'
 import { PlazoCierre } from '../components/PlazoCierre'
 import { FotosDelIncidente } from '../components/FotosIncidente'
+import { VideoDelIncidente } from '../components/VideoIncidente'
 import { FotosDeLaIntervencion } from '../components/FotosIntervencion'
 import { formatearDuracion } from '../duracion'
 import { useOrden } from '../hooks/useOrden'
@@ -265,6 +266,7 @@ function Incidente({ incidente }: { incidente: IncidenteDeOT }) {
         {incidente.causa && <Fila termino="Causa" valor={incidente.causa} />}
       </dl>
       <FotosDelIncidente idIncidente={incidente.id} />
+      <VideoDelIncidente idIncidente={incidente.id} />
     </section>
   )
 }

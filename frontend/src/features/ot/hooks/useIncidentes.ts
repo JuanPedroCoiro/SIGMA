@@ -4,13 +4,16 @@ import {
   generarOtDeIncidente,
   listarCategoriasFalla,
   listarFotosIncidente,
+  obtenerVideoIncidente,
   registrarIncidente,
   subirFotosIncidente,
+  subirVideoIncidente,
 } from '../api/incidentesApi'
 import { CLAVE_ORDENES } from './useOrden'
 
 export const CLAVE_INCIDENTES = 'incidentes'
 const CLAVE_FOTOS = 'fotos-incidente'
+const CLAVE_VIDEO = 'video-incidente'
 
 /**
  * Las fotos de un incidente (#71). Las ven Operador, Jefatura y el técnico de la cuadrilla de la OT
@@ -31,6 +34,28 @@ export function useSubirFotosIncidente() {
       subirFotosIncidente(idIncidente, archivos),
     onSuccess: (_, { idIncidente }) =>
       queryClient.invalidateQueries({ queryKey: [CLAVE_FOTOS, idIncidente] }),
+  })
+}
+
+/**
+ * El video del incidente (#119), o null si no tiene. Lo ven los mismos que ven sus fotos; el
+ * backend lo controla. Sin sesión, no se pide.
+ */
+export function useVideoIncidente(idIncidente: number, habilitado: boolean) {
+  return useQuery({
+    queryKey: [CLAVE_VIDEO, idIncidente],
+    queryFn: () => obtenerVideoIncidente(idIncidente),
+    enabled: habilitado,
+  })
+}
+
+export function useSubirVideoIncidente() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ idIncidente, archivo }: { idIncidente: number; archivo: File }) =>
+      subirVideoIncidente(idIncidente, archivo),
+    onSuccess: (_, { idIncidente }) =>
+      queryClient.invalidateQueries({ queryKey: [CLAVE_VIDEO, idIncidente] }),
   })
 }
 

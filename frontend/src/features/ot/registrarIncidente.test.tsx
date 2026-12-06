@@ -1,12 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { base } from '../../mocks/datos'
 import { problema } from '../../mocks/problemas'
 import { servidor } from '../../mocks/servidor'
 import { formatearFechaHoraMontevideo } from '../../shared/lib/fechas'
 import { mapaSimulado } from '../../test/reactLeafletSimulado'
 import { renderizarRuta } from '../../test/renderizarRuta'
+import { leerDuracionVideo } from './duracionVideo'
 
 // Datos de la API simulada (src/mocks/datos.ts): INST-001..025, la 25 («Cruce Peñarol») sin regla
 // de SLA; categorías de db/datos-prueba (Semáforo apagado → ALTA, Lámpara quemada → MEDIA, Otra
@@ -642,6 +643,168 @@ describe('registrar incidente (#40, en pasos #69)', () => {
         'src',
         `/api/v1/incidentes/${orden.idIncidente}/fotos/1`,
       )
+    })
+  })
+
+  describe('video del incidente (#119)', () => {
+    const MP4 = [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]
+
+    function video(nombre = 'semaforo.mp4', tipo = 'video/mp4', bytes = MP4) {
+      return new File([new Uint8Array(bytes)], nombre, { type: tipo })
+    }
+
+    /** Elige el video y espera a que se termine de revisar. */
+    async function elegirVideo(archivo: File) {
+      fireEvent.change(screen.getByLabelText('Video (opcional)'), {
+        target: { files: [archivo] },
+      })
+      await waitFor(() =>
+        expect(screen.queryByText('Revisando el video...')).not.toBeInTheDocument(),
+      )
+    }
+
+    function videoDelNuevoIncidente() {
+      const incidente = base.incidentes.find((i) => i.numero === 'INC-0008')
+      return base.videos.filter((v) => v.idIncidente === incidente?.id)
+    }
+
+    beforeEach(() => {
+      vi.mocked(leerDuracionVideo).mockReset().mockResolvedValue(42)
+    })
+
+    it('video_seVeEnElResumenYSeSubeAlConfirmar', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video())
+      expect(screen.getByText(/semaforo\.mp4/)).toHaveTextContent('42 s')
+
+      await irAlResumen()
+      expect(filaDelResumen('Video')).toHaveTextContent('semaforo.mp4')
+      expect(filaDelResumen('Video')).toHaveTextContent('42 s')
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toMatchObject([
+        { nombreOriginal: 'semaforo.mp4', tipo: 'video/mp4' },
+      ])
+    })
+
+    it('sinVideo_elResumenLoDiceYNoSeSubeNada', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completar()
+      expect(filaDelResumen('Video')).toHaveTextContent('Sin video')
+      confirmar()
+
+      expect(await screen.findByRole('status')).not.toHaveTextContent('Se adjuntó el video')
+      expect(videoDelNuevoIncidente()).toHaveLength(0)
+    })
+
+    it('masDe60s_seRechazaAlElegirConUnMensajeClaro', async () => {
+      vi.mocked(leerDuracionVideo).mockResolvedValue(75)
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('largo.mp4'))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '«largo.mp4» dura 1 min 15 s: el máximo es 60 segundos.',
+      )
+      expect(screen.getByLabelText('Video (opcional)')).toBeInTheDocument()
+    })
+
+    it('masDe50Mb_seRechazaAlElegir', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      const grande = video('grande.mp4')
+      Object.defineProperty(grande, 'size', { value: 50 * 1024 * 1024 + 1 })
+      await elegirVideo(grande)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('«grande.mp4» supera los 50 MB.')
+      expect(leerDuracionVideo).not.toHaveBeenCalled()
+    })
+
+    it('noEsVideo_seRechazaAlElegir', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('nota.txt', 'text/plain'))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '«nota.txt» no es un video MP4, MOV ni WEBM.',
+      )
+    })
+
+    it('sinDuracionLegible_seAceptaYSeSube', async () => {
+      // Por ejemplo, un MOV en HEVC en Chrome: el navegador no lee la metadata.
+      vi.mocked(leerDuracionVideo).mockResolvedValue(null)
+      const MOV = [0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20]
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video('iphone.mov', 'video/quicktime', MOV))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toMatchObject([{ tipo: 'video/quicktime' }])
+    })
+
+    it('quitar_permiteElegirOtro', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('uno.mp4'))
+
+      pulsar('Quitar uno.mp4')
+
+      expect(screen.getByLabelText('Video (opcional)')).toBeInTheDocument()
+      expect(screen.queryByText(/uno\.mp4/)).not.toBeInTheDocument()
+    })
+
+    it('falloAlSubir_elIncidenteQuedaYSePuedeReintentar', async () => {
+      servidor.use(
+        http.post(
+          '/api/v1/incidentes/:id/video',
+          () => problema(503, 'no-encontrado', 'No disponible', 'El almacenamiento no responde.'),
+          { once: true },
+        ),
+      )
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video())
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'El incidente quedó registrado, pero no se pudo subir el video. El almacenamiento no responde.',
+      )
+      expect(seRegistro()).toBe(true)
+      expect(videoDelNuevoIncidente()).toHaveLength(0)
+
+      pulsar('Reintentar subir el video')
+
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toHaveLength(1)
+    })
+
+    it('fallanLasFotosPeroNoElVideo_cadaUnoPorSuLado', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      fireEvent.change(screen.getByLabelText('Fotos (opcional)'), {
+        target: {
+          files: [new File([new Uint8Array([0x68, 0x6f])], 'falsa.png', { type: 'image/png' })],
+        },
+      })
+      await elegirVideo(video())
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(screen.getByRole('alert')).toHaveTextContent('no se pudieron subir las fotos')
+      expect(screen.queryByRole('button', { name: 'Reintentar subir el video' })).toBeNull()
     })
   })
 })

@@ -33,7 +33,7 @@ export function detectarTipo(bytes: Uint8Array): string | null {
 const fotoInvalida = (detalle: string) =>
   problema(400, 'foto-invalida', 'Regla de negocio no cumplida', detalle)
 
-const noEncontrado = (detalle: string) =>
+export const noEncontrado = (detalle: string) =>
   problema(404, 'no-encontrado', 'Recurso no encontrado', detalle)
 
 function respuesta(foto: FotoSimulada): FotoIncidente {
@@ -68,11 +68,10 @@ export async function partesDelMultipart(request: Request): Promise<ParteMultipa
   const limite = /boundary=(.+)$/.exec(request.headers.get('Content-Type') ?? '')?.[1]
   if (!limite) return []
   const bytes = new Uint8Array(await request.arrayBuffer())
-  // Un carácter por byte, para poder buscar los separadores sin alterar el contenido binario.
-  let texto = ''
-  for (let i = 0; i < bytes.length; i += 8192) {
-    texto += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  }
+  // Un carácter por byte, para poder buscar los separadores (ASCII) sin alterar el contenido
+  // binario, que se corta de `bytes` por posición. latin1 es nativo: con un video de 50 MB (#119),
+  // armar el texto de a pedazos con String.fromCharCode tardaba unas 15 veces más.
+  const texto = new TextDecoder('latin1').decode(bytes)
   const partes: ParteMultipart[] = []
   let desde = texto.indexOf(`--${limite}`)
   while (desde !== -1) {
@@ -128,7 +127,7 @@ function fotosDe(idIncidente: number) {
  * incidente cuya OT puede ver (terminada o de su cuadrilla) y, sin OT, las de los que entran al
  * historial de la instalación (HU-10).
  */
-function rechazoVerFotos(idIncidente: number) {
+export function rechazoVerFotos(idIncidente: number) {
   const usuario = usuarioEnSesion()
   if (!usuario) return sinSesion()
   const incidente = base.incidentes.find((i) => i.id === idIncidente)
