@@ -201,9 +201,12 @@ export function useTomarOrden(id: number) {
       try {
         return await tomarOrden(id)
       } catch (error) {
+        // Reintento de una toma cuya respuesta se perdió (#147): si ya está Asignada a la
+        // cuadrilla del técnico, fue su primer intento. Desde #112 el técnico ve cualquier OT,
+        // así que si la tomó otra cuadrilla también la lee: puedeOperar dice si es suya.
         if (yaEstaba(error, 'ASIGNADA')) {
           const orden = await obtenerOrden(id).catch(() => null)
-          if (orden?.estado === 'ASIGNADA') return orden
+          if (orden?.estado === 'ASIGNADA' && orden.puedeOperar) return orden
         }
         throw error
       }
