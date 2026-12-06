@@ -165,7 +165,12 @@ class ValidacionOtServiceTest {
   }
 
   private static OrdenTrabajo enProceso() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, null, CERRADA.minusSeconds(7200));
+    OrdenTrabajo ot =
+        OrdenTrabajo.preventiva(
+            10L,
+            "Mantenimiento preventivo",
+            LocalDate.of(2026, 12, 15),
+            CERRADA.minusSeconds(7200));
     ReflectionTestUtils.setField(ot, "id", 1L);
     ReflectionTestUtils.setField(ot, "numero", "OT-0001");
     ot.asignar(7L, LocalDate.parse("2026-11-25"), CERRADA.minusSeconds(7200));

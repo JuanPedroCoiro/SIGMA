@@ -165,7 +165,9 @@ class TomaOtServiceTest {
 
   /** Preventiva pendiente ya «guardada» (con id y sin eventos pendientes). */
   private static OrdenTrabajo pendiente() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, null, AHORA.minusSeconds(3600));
+    OrdenTrabajo ot =
+        OrdenTrabajo.preventiva(
+            10L, "Mantenimiento preventivo", LocalDate.of(2026, 12, 15), AHORA.minusSeconds(3600));
     ReflectionTestUtils.setField(ot, "id", 1L);
     ReflectionTestUtils.setField(ot, "numero", "OT-0001");
     ReflectionTestUtils.setField(ot, "creadoEn", AHORA.minusSeconds(3600));

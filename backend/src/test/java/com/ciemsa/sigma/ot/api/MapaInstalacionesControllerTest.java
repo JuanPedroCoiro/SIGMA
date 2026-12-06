@@ -277,7 +277,8 @@ class MapaInstalacionesControllerTest {
           cerrar(ot);
           ot.validar(AHORA);
         });
-    ordenTrabajoRepository.save(OrdenTrabajo.preventiva(id, HOY, AHORA));
+    ordenTrabajoRepository.save(
+        OrdenTrabajo.preventiva(id, "Mantenimiento preventivo", HOY, AHORA));
 
     mapa(jefatura)
         .andExpect(jsonPath(campo("TEST-MAPA-NO-COLOREA", "color"), contains("VERDE")))

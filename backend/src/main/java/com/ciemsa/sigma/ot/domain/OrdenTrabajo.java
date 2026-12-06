@@ -48,6 +48,9 @@ public class OrdenTrabajo extends BaseEntity {
   /** Largo máximo del motivo de una observación (motivo_observacion). */
   public static final int LARGO_MAXIMO_OBSERVACION = 500;
 
+  /** Largo máximo de la descripción del trabajo de una preventiva (descripcion). */
+  public static final int LARGO_MAXIMO_DESCRIPCION = 2000;
+
   /** Las fotos que el cierre tiene que tener para validarlo sin advertencia (CU-5 3a). */
   private static final Set<MomentoFoto> MOMENTOS_OBLIGATORIOS =
       EnumSet.of(MomentoFoto.ANTES, MomentoFoto.DESPUES);
@@ -90,6 +93,16 @@ public class OrdenTrabajo extends BaseEntity {
 
   /** Null = «SLA sin definir» (no hay regla) o preventiva. */
   private Instant fechaLimite;
+
+  /** Solo en las preventivas: qué hay que hacer. Las correctivas la toman del incidente. */
+  @Column(length = LARGO_MAXIMO_DESCRIPCION)
+  private String descripcion;
+
+  /**
+   * Solo en las preventivas: cuándo se planea hacerla (HU-06). A diferencia de {@code
+   * fechaEjecucion}, no se borra al liberar: es la referencia para ordenar y planificar.
+   */
+  private LocalDate fechaPrevista;
 
   /** Estado al que vuelve al reanudar; solo en EN_PAUSA. */
   @Enumerated(EnumType.STRING)
@@ -162,14 +175,26 @@ public class OrdenTrabajo extends BaseEntity {
     return ot;
   }
 
-  /** OT preventiva: sin incidente ni SLA. */
+  /**
+   * OT preventiva (HU-06, CU-6): sin incidente ni SLA, con la descripción del trabajo y la fecha
+   * prevista. Nace PENDIENTE y sin cuadrilla; la asignación es aparte (CU-2).
+   */
   public static OrdenTrabajo preventiva(
-      Long idInstalacion, LocalDate fechaEjecucion, Instant ahora) {
+      Long idInstalacion, String descripcion, LocalDate fechaPrevista, Instant ahora) {
+    if (descripcion == null || descripcion.isBlank()) {
+      throw new ReglaNegocioException("La descripción del trabajo es obligatoria.");
+    }
+    String limpia = descripcion.strip();
+    if (limpia.length() > LARGO_MAXIMO_DESCRIPCION) {
+      throw new ReglaNegocioException(
+          "La descripción admite hasta " + LARGO_MAXIMO_DESCRIPCION + " caracteres.");
+    }
     OrdenTrabajo ot = new OrdenTrabajo();
     ot.tipo = TipoOT.PREVENTIVA;
     ot.estado = EstadoOT.PENDIENTE;
     ot.idInstalacion = Objects.requireNonNull(idInstalacion);
-    ot.fechaEjecucion = fechaEjecucion;
+    ot.descripcion = limpia;
+    ot.fechaPrevista = Objects.requireNonNull(fechaPrevista, "Falta la fecha prevista.");
     ot.pendientes.add(new CambioPendiente(null, EstadoOT.PENDIENTE, Objects.requireNonNull(ahora)));
     return ot;
   }
@@ -376,7 +401,7 @@ public class OrdenTrabajo extends BaseEntity {
     return switch (pendiente) {
       case CambioPendiente c when c.anterior() == null ->
           new OrdenGenerada(
-              id, incidente == null ? null : incidente.getId(), idUsuario, c.ocurridoEn());
+              id, tipo, incidente == null ? null : incidente.getId(), idUsuario, c.ocurridoEn());
       case CambioPendiente c ->
           new EstadoOrdenCambiado(id, c.anterior(), c.nuevo(), idUsuario, c.ocurridoEn());
       case AsignacionPendiente a ->

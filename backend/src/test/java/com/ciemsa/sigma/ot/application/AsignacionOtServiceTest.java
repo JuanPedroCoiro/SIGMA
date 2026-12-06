@@ -168,7 +168,9 @@ class AsignacionOtServiceTest {
 
   /** OT preventiva pendiente, como si ya estuviera guardada (con id, número y fecha de alta). */
   private static OrdenTrabajo ot(Long id, String numero) {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, null, AHORA.minusSeconds(3600));
+    OrdenTrabajo ot =
+        OrdenTrabajo.preventiva(
+            10L, "Mantenimiento preventivo", LocalDate.of(2026, 12, 15), AHORA.minusSeconds(3600));
     ReflectionTestUtils.setField(ot, "id", id);
     ReflectionTestUtils.setField(ot, "numero", numero);
     ReflectionTestUtils.setField(ot, "creadoEn", AHORA.minusSeconds(3600));

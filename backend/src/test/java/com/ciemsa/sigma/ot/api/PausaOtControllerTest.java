@@ -245,7 +245,8 @@ class PausaOtControllerTest {
   void obtener_preventiva_sinIncidente() throws Exception {
     OrdenTrabajo preventiva =
         ordenTrabajoRepository.save(
-            OrdenTrabajo.preventiva(idInstalacion, LocalDate.now(), Instant.now()));
+            OrdenTrabajo.preventiva(
+                idInstalacion, "Mantenimiento preventivo", LocalDate.now(), Instant.now()));
 
     mvc.perform(get(ORDENES + "/" + preventiva.getId()).with(user(operador)))
         .andExpect(status().isOk())

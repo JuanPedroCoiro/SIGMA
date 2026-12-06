@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -51,6 +52,15 @@ public class InstalacionService {
     return instalacionRepository
         .buscarActivas("%" + patronSinTildes(texto) + "%", pageable)
         .map(InstalacionResponse::de);
+  }
+
+  /** De esos ids, los que existen y están activos (HU-06: preventivas por lote). */
+  @Transactional(readOnly = true)
+  public Set<Long> idsActivas(Collection<Long> ids) {
+    return instalacionRepository.findAllById(ids).stream()
+        .filter(Instalacion::isActiva)
+        .map(Instalacion::getId)
+        .collect(Collectors.toSet());
   }
 
   /**

@@ -138,7 +138,8 @@ class OrdenTrabajoRepositoryTest {
   @Test
   void save_otPausadaYAnuladaDesdePausa_cumpleLosChecks() {
     OrdenTrabajo ot =
-        ordenTrabajoRepository.save(OrdenTrabajo.preventiva(idInstalacion, FECHA, AHORA));
+        ordenTrabajoRepository.save(
+            OrdenTrabajo.preventiva(idInstalacion, "Mantenimiento preventivo", FECHA, AHORA));
     ot.asignar(idCuadrilla, FECHA, AHORA);
     ot.pausar(MotivoPausa.FIN_DE_JORNADA, null, idUsuario, AHORA);
     ordenTrabajoRepository.saveAndFlush(ot);
@@ -162,6 +163,8 @@ class OrdenTrabajoRepositoryTest {
       strings = {
         "tipo = 'CORRECTIVA'", // correctiva sin incidente
         "fecha_limite = now()", // preventiva con fecha límite
+        "descripcion = NULL", // preventiva sin descripción
+        "fecha_prevista = NULL", // preventiva sin fecha prevista
         "estado = 'VENCIDA'", // el vencimiento no es un estado
         "estado = 'EN_PAUSA'", // en pausa sin estado anterior
         "estado_anterior_pausa = 'ASIGNADA'", // estado anterior sin estar en pausa
@@ -174,8 +177,9 @@ class OrdenTrabajoRepositoryTest {
   void insert_violaUnCheck_esRechazado(String cambio) {
     Long idOt =
         jdbc.queryForObject(
-            "INSERT INTO orden_trabajo (tipo, estado, id_instalacion)"
-                + " VALUES ('PREVENTIVA', 'PENDIENTE', ?) RETURNING id_orden_trabajo",
+            "INSERT INTO orden_trabajo (tipo, estado, id_instalacion, descripcion, fecha_prevista)"
+                + " VALUES ('PREVENTIVA', 'PENDIENTE', ?, 'Mantenimiento preventivo', current_date)"
+                + " RETURNING id_orden_trabajo",
             Long.class,
             idInstalacion);
 
@@ -201,7 +205,8 @@ class OrdenTrabajoRepositoryTest {
   @Test
   void insert_dosPausasAbiertasEnLaMismaOt_esRechazado() {
     OrdenTrabajo ot =
-        ordenTrabajoRepository.saveAndFlush(OrdenTrabajo.preventiva(idInstalacion, FECHA, AHORA));
+        ordenTrabajoRepository.saveAndFlush(
+            OrdenTrabajo.preventiva(idInstalacion, "Mantenimiento preventivo", FECHA, AHORA));
     String sql =
         "INSERT INTO pausa_ot (id_orden_trabajo, inicio, motivo, id_usuario_pausa)"
             + " VALUES (?, now(), 'CLIMA', ?)";
@@ -223,7 +228,8 @@ class OrdenTrabajoRepositoryTest {
     anulada.anular("Duplicada", idUsuario, AHORA);
     ordenTrabajoRepository.saveAndFlush(anulada); // anulada: ya no cuenta
     ordenTrabajoRepository.saveAndFlush(
-        OrdenTrabajo.preventiva(idInstalacion, FECHA, AHORA)); // pendiente, sin cuadrilla
+        OrdenTrabajo.preventiva(
+            idInstalacion, "Mantenimiento preventivo", FECHA, AHORA)); // pendiente, sin cuadrilla
 
     List<CantidadPorCuadrilla> filas =
         ordenTrabajoRepository.contarPorCuadrillaParaFecha(
@@ -251,7 +257,8 @@ class OrdenTrabajoRepositoryTest {
   /** OT preventiva asignada a la cuadrilla para esa fecha, guardada. */
   private OrdenTrabajo asignada(Long cuadrilla, LocalDate fecha) {
     OrdenTrabajo ot =
-        ordenTrabajoRepository.save(OrdenTrabajo.preventiva(idInstalacion, fecha, AHORA));
+        ordenTrabajoRepository.save(
+            OrdenTrabajo.preventiva(idInstalacion, "Mantenimiento preventivo", fecha, AHORA));
     ot.asignar(cuadrilla, fecha, AHORA);
     return ordenTrabajoRepository.saveAndFlush(ot);
   }
