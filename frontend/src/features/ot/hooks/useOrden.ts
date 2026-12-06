@@ -26,6 +26,15 @@ import type { DatosAsignacion, DatosCierre, DatosPausa, OrdenTrabajoDetalle } fr
 
 export const CLAVE_ORDENES = 'ordenes'
 
+/**
+ * Las acciones del técnico en campo (iniciar, cerrar, tomar, pausar, reanudar y liberar) se
+ * envían aunque el navegador diga que no hay red (#147). Con el modo por defecto, React Query las
+ * pausaba: la pantalla quedaba en «Enviando...» sin aviso ni «Reintentar», y el pedido salía solo
+ * al volver la señal, quizá cuando la OT ya había cambiado. Así falla enseguida y la pantalla
+ * muestra el error de red con su reintento. Las consultas siguen con el modo por defecto.
+ */
+const SIN_ESPERAR_LA_RED = { networkMode: 'always' } as const
+
 export function useOrden(id: number) {
   return useQuery({ queryKey: [CLAVE_ORDENES, id], queryFn: () => obtenerOrden(id) })
 }
@@ -48,6 +57,7 @@ function useActualizarOrden(id: number) {
 export function usePausarOrden(id: number) {
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: (datos: DatosPausa) => pausarOrden(id, datos),
     onSuccess: actualizar,
   })
@@ -55,7 +65,11 @@ export function usePausarOrden(id: number) {
 
 export function useReanudarOrden(id: number) {
   const actualizar = useActualizarOrden(id)
-  return useMutation({ mutationFn: () => reanudarOrden(id), onSuccess: actualizar })
+  return useMutation({
+    ...SIN_ESPERAR_LA_RED,
+    mutationFn: () => reanudarOrden(id),
+    onSuccess: actualizar,
+  })
 }
 
 export function useAnularOrden(id: number) {
@@ -139,6 +153,7 @@ export function useIniciarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: async () => {
       try {
         return await iniciarOrden(id)
@@ -164,6 +179,7 @@ export function useTomarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: () => tomarOrden(id),
     onSuccess: (orden) =>
       Promise.all([
@@ -182,6 +198,7 @@ export function useLiberarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: () => liberarOrden(id),
     onSuccess: (orden) =>
       Promise.all([
@@ -206,6 +223,7 @@ export function useCerrarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: ({ datos, fotos }: EnvioCierre) => cerrarOrden(id, datos, fotos),
     onSuccess: (orden) =>
       Promise.all([

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { onlineManager } from '@tanstack/react-query'
 import { cleanup, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { base, reiniciarBaseSimulada } from '../mocks/datos'
@@ -19,6 +20,9 @@ const ID_JEFATURA = 1
 /** Desmonta, espera los pedidos que quedaron en curso y recién entonces reinicia la base. */
 async function limpiar() {
   cleanup()
+  // Si un test cortó la red (src/test/sinConexion.ts) y falló antes de volverla, las mutaciones
+  // pausadas trabarían descartarQueryClients y el test siguiente arrancaría sin red (#147).
+  onlineManager.setOnline(true)
   await descartarQueryClients()
   // React Query avisa a los componentes con un setTimeout (notifyManager). Si queda un aviso en
   // cola al terminar el último test del archivo, corre después de que Vitest desarma jsdom y React
