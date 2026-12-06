@@ -6,7 +6,7 @@ import { AccionesPausa } from '../components/AccionesPausa'
 import { BotonIniciar } from '../components/BotonIniciar'
 import { BotonLiberar } from '../components/BotonLiberar'
 import { FormularioCierre } from '../components/FormularioCierre'
-import { textoCantidadFotos } from '../fotos'
+import { textoFotosAdjuntas } from '../fotos'
 import { useFotosOrden, useOrden } from '../hooks/useOrden'
 import {
   ETIQUETA_ESTADO_OT,
@@ -170,7 +170,7 @@ function CierreEnviado({ idOrden }: { idOrden: number }) {
     <div className="alerta alerta-exito" role="status">
       <strong>Enviada, pendiente de validación.</strong>
       {fotos.isSuccess && fotos.data.length > 0 && (
-        <> Se adjuntaron {textoCantidadFotos(fotos.data.length)}.</>
+        <> {textoFotosAdjuntas(fotos.data.length)}</>
       )}{' '}
       <Link to="/mis-ots">Volver a Mis OTs</Link>
     </div>
