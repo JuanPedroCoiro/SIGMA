@@ -4,9 +4,11 @@ import type {
   CriterioOrden,
   IncidenteEnEspera,
   OrdenPendiente,
+  OrdenPorValidar,
 } from '../../features/pendientes/types'
 import { base, type IncidenteSimulado, type OrdenSimulada } from '../datos'
-import { sinPermiso, sinSesion, usuarioEnSesion } from '../problemas'
+import { exigirJefatura, sinPermiso, sinSesion, usuarioEnSesion } from '../problemas'
+import { cumplePlazo } from './ordenes'
 
 // Tablero de pendientes (#43). Jefatura y Operador, como el backend.
 
@@ -42,6 +44,7 @@ function aFila(orden: OrdenSimulada): OrdenPendiente {
     codigoInstalacion: instalacion?.codigo ?? '',
     nombreInstalacion: instalacion?.nombre ?? '',
     cuadrilla: cuadrilla?.nombre ?? null,
+    fechaEjecucion: orden.fechaEjecucion,
     numeroIncidente: base.incidentes.find((i) => i.id === orden.idIncidente)?.numero ?? null,
     pausa: pausa && { motivo: pausa.motivo, detalle: pausa.detalle, inicio: pausa.inicio },
     creadoEn: orden.creadaEn,
@@ -87,7 +90,52 @@ function aIncidente(incidente: IncidenteSimulado): IncidenteEnEspera {
   }
 }
 
+/** Como OrdenPorValidar.de: lo que la Jefatura necesita para elegir cuál validar (HU-09). */
+function aPorValidar(orden: OrdenSimulada): OrdenPorValidar {
+  const instalacion = base.instalaciones.find((i) => i.id === orden.idInstalacion)
+  const cuadrilla = base.cuadrillas.find((c) => c.id === orden.idCuadrilla)
+  const incidente = base.incidentes.find((i) => i.id === orden.idIncidente)
+  return {
+    id: orden.id,
+    numero: orden.numero,
+    tipo: orden.idIncidente === null ? 'PREVENTIVA' : 'CORRECTIVA',
+    prioridad: orden.prioridad,
+    numeroIncidente: incidente?.numero ?? null,
+    codigoInstalacion: instalacion?.codigo ?? '',
+    nombreInstalacion: instalacion?.nombre ?? '',
+    nombreCuadrilla: cuadrilla?.nombre ?? null,
+    cerradaEn: orden.cierre?.cerradaEn ?? '',
+    fechaLimite: orden.fechaLimite,
+    cerradaEnPlazo: cumplePlazo(orden),
+    yaObservada: Boolean(orden.observacion),
+  }
+}
+
 export const handlersPendientes = [
+  // HU-09 (CU-5 paso 1): solo la Jefatura; de la que espera hace más tiempo a la más nueva.
+  http.get('/api/v1/pendientes/por-validar', ({ request }) => {
+    const rechazo = exigirJefatura()
+    if (rechazo) return rechazo
+    const url = new URL(request.url)
+    const pagina = Math.max(0, Number(url.searchParams.get('page') ?? 0))
+    const tamanio =
+      Number(url.searchParams.get('size') ?? TAMANIO_POR_DEFECTO) || TAMANIO_POR_DEFECTO
+    const filas = base.ordenes
+      .filter((o) => o.estado === 'CERRADA_TECNICA')
+      .sort(
+        (a, b) =>
+          (a.cierre?.cerradaEn ?? '').localeCompare(b.cierre?.cerradaEn ?? '') || a.id - b.id,
+      )
+      .map(aPorValidar)
+    return HttpResponse.json({
+      contenido: filas.slice(pagina * tamanio, (pagina + 1) * tamanio),
+      pagina,
+      tamanio,
+      totalElementos: filas.length,
+      totalPaginas: Math.ceil(filas.length / tamanio),
+    })
+  }),
+
   http.get('/api/v1/pendientes/ordenes', ({ request }) => {
     const rechazo = rechazoJefaturaUOperador()
     if (rechazo) return rechazo

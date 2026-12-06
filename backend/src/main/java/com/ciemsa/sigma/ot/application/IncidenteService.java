@@ -18,7 +18,6 @@ import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -48,7 +47,7 @@ public class IncidenteService {
     categoria.validarDescripcion(cmd.descripcion());
     Prioridad prioridad =
         cmd.prioridad() != null ? cmd.prioridad() : categoria.getPrioridadSugerida();
-    Instant ahora = ahora();
+    Instant ahora = Instant.now(clock);
     // Paso 7 (RF-5, Etapa 2): verificar duplicados.
 
     Incidente incidente =
@@ -78,14 +77,15 @@ public class IncidenteService {
       throw noEstaEnEspera(incidente);
     }
     InstalacionResumen instalacion = instalacionActiva(incidente.getIdInstalacion());
-    return new IncidenteConOt(incidente, generarOt(incidente, instalacion, ahora()));
+    return new IncidenteConOt(incidente, generarOt(incidente, instalacion, Instant.now(clock)));
   }
 
   /** Resuelve la espera sin OT: el tercero volvió a comunicar (4b). */
   public IncidenteConOt cerrarSinOt(Long idIncidente) {
     Incidente incidente = buscar(idIncidente);
     incidente.cerrarSinOt();
-    eventos.publishEvent(new IncidenteCerradoSinOt(incidente.getId(), usuarioActual.id(), ahora()));
+    eventos.publishEvent(
+        new IncidenteCerradoSinOt(incidente.getId(), usuarioActual.id(), Instant.now(clock)));
     return new IncidenteConOt(incidente, null);
   }
 
@@ -107,11 +107,6 @@ public class IncidenteService {
     ordenTrabajoRepository.save(ot);
     ot.extraerEventos(usuarioActual.id()).forEach(eventos::publishEvent);
     return ot;
-  }
-
-  /** Con la precisión de TIMESTAMPTZ (microsegundos): la respuesta coincide con lo guardado. */
-  private Instant ahora() {
-    return Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
   }
 
   /** 3a: la instalación no existe o está inactiva. */

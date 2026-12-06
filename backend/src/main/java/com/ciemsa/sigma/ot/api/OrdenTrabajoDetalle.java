@@ -1,7 +1,9 @@
 package com.ciemsa.sigma.ot.api;
 
 import com.ciemsa.sigma.ot.application.DetalleOt;
+import com.ciemsa.sigma.ot.domain.CierreTecnico;
 import com.ciemsa.sigma.ot.domain.EstadoOT;
+import com.ciemsa.sigma.ot.domain.MomentoFoto;
 import com.ciemsa.sigma.ot.domain.MotivoPausa;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.PausaOT;
@@ -16,7 +18,13 @@ import java.util.Map;
 /**
  * Detalle de una OT: estado, instalación, cuadrilla, incidente, SLA, pausa en curso, tiempos e
  * historial de pausas con quién pausó y reanudó (#57). {@code cuadrilla} es null si no está
- * asignada; {@code incidente}, si es preventiva; {@code tiempos}, si la OT ya no está abierta.
+ * asignada; {@code incidente}, si es preventiva; {@code tiempos}, si la OT ya no está abierta;
+ * {@code iniciadaEn}, si no empezó; {@code cierre}, si nunca se cerró (HU-07). {@code tramos}: qué
+ * cuadrilla tuvo la OT y cuándo, del más viejo al más nuevo (HU-20). Para validar (HU-09, CU-5):
+ * {@code cerradaEnPlazo} se mide con la fecha del cierre técnico (null sin cierre o sin SLA);
+ * {@code observacion}, la última de la Jefatura (null si nunca se observó); {@code validadaEn},
+ * null si no se validó; {@code fotosFaltantes}, los momentos Antes y Después sin foto en el último
+ * cierre, solo mientras está cerrada técnicamente.
  */
 public record OrdenTrabajoDetalle(
     Long id,
@@ -33,7 +41,14 @@ public record OrdenTrabajoDetalle(
     boolean vencida,
     Pausa pausaAbierta,
     Tiempos tiempos,
-    List<Pausa> pausas) {
+    List<Pausa> pausas,
+    Instant iniciadaEn,
+    Cierre cierre,
+    List<DetalleOt.Tramo> tramos,
+    Boolean cerradaEnPlazo,
+    Observacion observacion,
+    Instant validadaEn,
+    List<MomentoFoto> fotosFaltantes) {
 
   static OrdenTrabajoDetalle de(DetalleOt detalle) {
     OrdenTrabajo ot = detalle.ordenTrabajo();
@@ -54,7 +69,40 @@ public record OrdenTrabajoDetalle(
         detalle.vencida(),
         pausas.stream().filter(p -> p.fin() == null).findFirst().orElse(null),
         Tiempos.de(detalle.tiempos()),
-        pausas);
+        pausas,
+        ot.getIniciadaEn(),
+        Cierre.de(ot),
+        detalle.tramos(),
+        ot.cerradaEnPlazo(),
+        Observacion.de(ot),
+        ot.getValidadaEn(),
+        detalle.fotosFaltantes());
+  }
+
+  /**
+   * La última observación de la Jefatura (HU-09, CU-5 4a): qué hay que corregir. Null si nunca se
+   * observó.
+   */
+  public record Observacion(String motivo, Instant observadaEn) {
+
+    static Observacion de(OrdenTrabajo ot) {
+      return ot.getMotivoObservacion() == null
+          ? null
+          : new Observacion(ot.getMotivoObservacion(), ot.getObservadaEn());
+    }
+  }
+
+  /** El último cierre técnico (CU-3): lo lee la Jefatura para validar u observar. */
+  public record Cierre(
+      String diagnostico, String solucion, String observaciones, Instant cerradaEn) {
+
+    static Cierre de(OrdenTrabajo ot) {
+      CierreTecnico cierre = ot.getCierre();
+      return cierre == null
+          ? null
+          : new Cierre(
+              cierre.diagnostico(), cierre.solucion(), cierre.observaciones(), ot.getCerradaEn());
+    }
   }
 
   /** {@code nombreUsuarioReanudacion} es null mientras la pausa sigue abierta. */

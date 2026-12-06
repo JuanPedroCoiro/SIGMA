@@ -161,16 +161,18 @@ class UsuarioServiceTest {
   }
 
   @Test
-  void desactivar_tecnico_avisaLasOtsDeSuCuadrillaYLoDesactivaIgual() {
+  void desactivar_tecnico_avisaLasOtsYLosTecnicosQueLeQuedanYLoDesactivaIgual() {
     Cuadrilla norte = Cuadrilla.crear("Cuadrilla Norte", null);
     Usuario tecnico = Usuario.crear("Juan", "juan@ciemsa.com", HASH, Rol.TECNICO, norte);
     when(usuarioRepository.findById(5L)).thenReturn(Optional.of(tecnico));
     when(ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(norte.getId())).thenReturn(3L);
+    when(usuarioRepository.countByCuadrillaIdAndRolAndActivoTrue(norte.getId(), Rol.TECNICO))
+        .thenReturn(1L);
 
     DesactivacionResponse respuesta = usuarioService.desactivar(5L);
 
     assertThat(tecnico.isActivo()).isFalse();
-    assertThat(respuesta).isEqualTo(new DesactivacionResponse("Cuadrilla Norte", 3));
+    assertThat(respuesta).isEqualTo(new DesactivacionResponse("Cuadrilla Norte", 3, 1));
   }
 
   @Test

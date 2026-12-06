@@ -23,10 +23,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -41,6 +44,13 @@ import org.hibernate.annotations.Generated;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class OrdenTrabajo extends BaseEntity {
+
+  /** Largo máximo del motivo de una observación (motivo_observacion). */
+  public static final int LARGO_MAXIMO_OBSERVACION = 500;
+
+  /** Las fotos que el cierre tiene que tener para validarlo sin advertencia (CU-5 3a). */
+  private static final Set<MomentoFoto> MOMENTOS_OBLIGATORIOS =
+      EnumSet.of(MomentoFoto.ANTES, MomentoFoto.DESPUES);
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -88,6 +98,38 @@ public class OrdenTrabajo extends BaseEntity {
 
   @Column(length = 500)
   private String motivoAnulacion;
+
+  /** Primer inicio de la intervención (CU-3, paso 2). */
+  private Instant iniciadaEn;
+
+  /** Cierre técnico: base del cumplimiento del SLA (CU-5). */
+  private Instant cerradaEn;
+
+  @Column(length = CierreTecnico.LARGO_MAXIMO)
+  @Getter(AccessLevel.NONE)
+  private String diagnostico;
+
+  @Column(length = CierreTecnico.LARGO_MAXIMO)
+  @Getter(AccessLevel.NONE)
+  private String solucion;
+
+  @Column(name = "observaciones_cierre", length = CierreTecnico.LARGO_MAXIMO)
+  @Getter(AccessLevel.NONE)
+  private String observacionesCierre;
+
+  /** El envío que cerró la OT: un reintento con el mismo no la cierra de nuevo (R8). */
+  @Column(name = "id_operacion_cierre")
+  private UUID idOperacionCierre;
+
+  /** La última observación de la Jefatura (HU-09, CU-5 4a): la cuadrilla la ve en «Mis OTs». */
+  @Column(name = "motivo_observacion", length = LARGO_MAXIMO_OBSERVACION)
+  private String motivoObservacion;
+
+  /** Cuándo se hizo la última observación; null si nunca se observó. */
+  private Instant observadaEn;
+
+  /** La aprobación de la Jefatura (HU-09): la fecha del historial de la instalación (CU-8). */
+  private Instant validadaEn;
 
   /** Historial de pausas; a lo sumo una abierta (uq_pausa_ot_abierta). */
   @OneToMany(mappedBy = "ordenTrabajo", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -186,8 +228,9 @@ public class OrdenTrabajo extends BaseEntity {
   // Operaciones (Fig. 7 y Fig. 18): delegan en el estado
 
   /**
-   * Asignar, tomar o reasignar. Deja pendiente un {@link OrdenAsignada} con la cuadrilla anterior;
-   * si la cuadrilla y la fecha son las mismas, no cambia nada y no hay evento.
+   * Asignar o reasignar (Jefatura, HU-05). Deja pendiente un {@link OrdenAsignada} con la cuadrilla
+   * anterior; si la cuadrilla y la fecha son las mismas, no cambia nada y no hay evento. El técnico
+   * usa {@link #tomar}.
    */
   public void asignar(Long idCuadrilla, LocalDate fechaEjecucion, Instant ahora) {
     Long anterior = this.idCuadrilla;
@@ -201,8 +244,25 @@ public class OrdenTrabajo extends BaseEntity {
     }
   }
 
+  /**
+   * El técnico toma una OT pendiente para su cuadrilla con la fecha de hoy (HU-20, CU-2 1a). Deja
+   * un {@link OrdenAsignada} sin cuadrilla anterior, como una primera asignación.
+   */
+  public void tomar(Long idCuadrilla, LocalDate hoy, Instant ahora) {
+    estado.tomar(this, idCuadrilla, hoy, ahora);
+    pendientes.add(new AsignacionPendiente(null, idCuadrilla, null, hoy, ahora));
+  }
+
+  /**
+   * La cuadrilla suelta la OT (HU-20): vuelve a Pendiente sin asignar. La hora de inicio se
+   * conserva (es el primer inicio de la intervención); los tramos dicen quién la tuvo. Una OT
+   * observada también se puede liberar (#116): la observación sigue con la OT y la ve la cuadrilla
+   * que la tome.
+   */
   public void liberar(Instant ahora) {
+    Long cuadrilla = this.idCuadrilla; // quitarCuadrilla la pone en null
     estado.liberar(this, ahora);
+    pendientes.add(new LiberacionPendiente(cuadrilla, ahora));
   }
 
   public void iniciar(Instant ahora) {
@@ -224,16 +284,69 @@ public class OrdenTrabajo extends BaseEntity {
         new ReanudacionPendiente(pausa.orElseThrow().getMotivo(), idUsuario, ahora, fechaLimite));
   }
 
-  public void cerrarTecnicamente(Instant ahora) {
-    estado.cerrarTecnicamente(this, ahora);
+  /** Solo desde En proceso; {@code idOperacion} identifica el envío (R8). */
+  public void cerrarTecnicamente(CierreTecnico cierre, UUID idOperacion, Instant ahora) {
+    estado.cerrarTecnicamente(this, cierre, idOperacion, ahora);
   }
 
+  /**
+   * Si ya se cerró con ese envío: el reintento devuelve el resultado anterior sin cerrar de nuevo
+   * (R8, 7b y 8a). Sigue valiendo después de validada.
+   */
+  public boolean cerradaCon(UUID idOperacion) {
+    return idOperacion != null && idOperacion.equals(idOperacionCierre);
+  }
+
+  /** Los datos del último cierre técnico; null si nunca se cerró. */
+  public CierreTecnico getCierre() {
+    return cerradaEn == null ? null : new CierreTecnico(diagnostico, solucion, observacionesCierre);
+  }
+
+  /** Solo desde Cerrada técnica (HU-09, CU-5). */
   public void validar(Instant ahora) {
     estado.validar(this, ahora);
   }
 
-  public void observar(Instant ahora) {
-    estado.observar(this, ahora);
+  /** Vuelve a Asignada, a la misma cuadrilla, con el motivo (HU-09, CU-5 4a). */
+  public void observar(String motivo, Instant ahora) {
+    estado.observar(this, motivo, ahora);
+    pendientes.add(new ObservacionPendiente(motivoObservacion, ahora));
+  }
+
+  /**
+   * Si el último cierre técnico fue dentro de la fecha límite (CU-5). Se mide con la fecha del
+   * cierre, no con la de validación. Cuenta el último cierre (#116): si la Jefatura observa una OT
+   * cerrada en plazo y la cuadrilla la vuelve a cerrar después del límite, queda fuera de plazo,
+   * porque el cierre observado no resolvió la falla. Null si nunca se cerró o no tiene SLA.
+   */
+  public Boolean cerradaEnPlazo() {
+    return cumplePlazo(cerradaEn, fechaLimite);
+  }
+
+  /**
+   * La regla de {@link #cerradaEnPlazo()} con los datos sueltos, para las consultas que no cargan
+   * la entidad (la lista de OTs por validar): cerrar justo en el límite cumple.
+   */
+  public static Boolean cumplePlazo(Instant cerradaEn, Instant fechaLimite) {
+    if (cerradaEn == null || fechaLimite == null) {
+      return null;
+    }
+    return !cerradaEn.isAfter(fechaLimite);
+  }
+
+  /**
+   * Los momentos obligatorios (Antes y Después; Durante es opcional) sin foto en el último cierre
+   * (HU-09, CU-5 3a), en ese orden. {@code fotos} son las del cierre de esta OT: las anteriores a
+   * la última observación no cuentan, porque ese cierre se rechazó.
+   */
+  public List<MomentoFoto> momentosFaltantes(List<Adjunto> fotos) {
+    Set<MomentoFoto> presentes = EnumSet.noneOf(MomentoFoto.class);
+    for (Adjunto foto : fotos) {
+      if (observadaEn == null || foto.getCreadoEn().isAfter(observadaEn)) {
+        presentes.add(foto.getMomento());
+      }
+    }
+    return MOMENTOS_OBLIGATORIOS.stream().filter(m -> !presentes.contains(m)).toList();
   }
 
   /** Si estaba en pausa, la cierra con quien anula. */
@@ -244,11 +357,11 @@ public class OrdenTrabajo extends BaseEntity {
 
   /**
    * Devuelve los eventos de dominio pendientes ({@link OrdenGenerada}, {@link EstadoOrdenCambiado},
-   * {@link OrdenAsignada}, {@link OrdenPausada}, {@link OrdenReanudada}, {@link OrdenAnulada}) en
-   * el orden en que ocurrieron y los descarta. Se llama después de guardar, porque los eventos
-   * llevan el id de la OT. {@code idUsuario} es quien hizo la acción: lo pasa el servicio, que
-   * conoce al usuario actual, y queda en los eventos que no lo traen de la operación (para la
-   * bitácora).
+   * {@link OrdenAsignada}, {@link OrdenPausada}, {@link OrdenReanudada}, {@link OrdenLiberada},
+   * {@link OrdenObservada}, {@link OrdenAnulada}) en el orden en que ocurrieron y los descarta. Se
+   * llama después de guardar, porque los eventos llevan el id de la OT. {@code idUsuario} es quien
+   * hizo la acción: lo pasa el servicio, que conoce al usuario actual, y queda en los eventos que
+   * no lo traen de la operación (para la bitácora).
    */
   public List<Object> extraerEventos(Long idUsuario) {
     if (id == null) {
@@ -279,6 +392,9 @@ public class OrdenTrabajo extends BaseEntity {
           new OrdenPausada(id, p.motivo(), p.detalle(), p.idUsuario(), p.ocurridoEn());
       case ReanudacionPendiente r ->
           new OrdenReanudada(id, r.motivo(), r.idUsuario(), r.ocurridoEn(), r.fechaLimite());
+      case LiberacionPendiente l ->
+          new OrdenLiberada(id, l.idCuadrilla(), idUsuario, l.ocurridoEn());
+      case ObservacionPendiente o -> new OrdenObservada(id, o.motivo(), idUsuario, o.ocurridoEn());
       case AnulacionPendiente a -> new OrdenAnulada(id, a.motivo(), a.idUsuario(), a.ocurridoEn());
     };
   }
@@ -299,9 +415,11 @@ public class OrdenTrabajo extends BaseEntity {
     this.fechaEjecucion = fechaEjecucion;
   }
 
+  /** Al liberar: sin cuadrilla tampoco hay fecha de ejecución. */
   void quitarCuadrilla(Instant ahora) {
     cerrarTramo(ahora);
     this.idCuadrilla = null;
+    this.fechaEjecucion = null;
   }
 
   /** Abre la pausa; la valida (motivo y detalle) antes de cambiar nada. */
@@ -324,6 +442,41 @@ public class OrdenTrabajo extends BaseEntity {
       this.inicioSla = ahora;
       this.fechaLimite = ahora.plus(plazo);
     }
+  }
+
+  /** Solo el primer inicio: si vuelve por una observación (HU-09), se conserva. */
+  void registrarInicio(Instant ahora) {
+    if (iniciadaEn == null) {
+      this.iniciadaEn = Objects.requireNonNull(ahora);
+    }
+  }
+
+  /** Un cierre posterior (tras una observación, HU-09) pisa los datos del anterior. */
+  void registrarCierre(CierreTecnico cierre, UUID idOperacion, Instant ahora) {
+    Objects.requireNonNull(cierre, "Faltan los datos del cierre.");
+    this.idOperacionCierre = Objects.requireNonNull(idOperacion, "Falta el id de operación.");
+    this.diagnostico = cierre.diagnostico();
+    this.solucion = cierre.solucion();
+    this.observacionesCierre = cierre.observaciones();
+    this.cerradaEn = Objects.requireNonNull(ahora);
+  }
+
+  void registrarValidacion(Instant ahora) {
+    this.validadaEn = Objects.requireNonNull(ahora);
+  }
+
+  /** Valida el motivo antes de que EstadoOT cambie el estado: sin motivo no hay observación. */
+  void registrarObservacion(String motivo, Instant ahora) {
+    if (motivo == null || motivo.isBlank()) {
+      throw new ReglaNegocioException("El motivo de la observación es obligatorio.");
+    }
+    String limpio = motivo.trim();
+    if (limpio.length() > LARGO_MAXIMO_OBSERVACION) {
+      throw new ReglaNegocioException(
+          "El motivo de la observación admite hasta " + LARGO_MAXIMO_OBSERVACION + " caracteres.");
+    }
+    this.motivoObservacion = limpio;
+    this.observadaEn = Objects.requireNonNull(ahora);
   }
 
   void registrarAnulacion(String motivo, Instant ahora) {
@@ -349,7 +502,9 @@ public class OrdenTrabajo extends BaseEntity {
           AsignacionPendiente,
           PausaPendiente,
           ReanudacionPendiente,
-          AnulacionPendiente {}
+          AnulacionPendiente,
+          LiberacionPendiente,
+          ObservacionPendiente {}
 
   /** Cambio de estado; anterior null = la OT recién generada. */
   private record CambioPendiente(EstadoOT anterior, EstadoOT nuevo, Instant ocurridoEn)
@@ -374,4 +529,10 @@ public class OrdenTrabajo extends BaseEntity {
   private record ReanudacionPendiente(
       MotivoPausa motivo, Long idUsuario, Instant ocurridoEn, Instant fechaLimite)
       implements Pendiente {}
+
+  /** {@code idCuadrilla} es la que tenía la OT antes de liberarla. */
+  private record LiberacionPendiente(Long idCuadrilla, Instant ocurridoEn) implements Pendiente {}
+
+  /** {@code motivo} ya viene sin espacios de más. */
+  private record ObservacionPendiente(String motivo, Instant ocurridoEn) implements Pendiente {}
 }

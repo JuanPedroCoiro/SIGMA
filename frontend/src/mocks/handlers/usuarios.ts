@@ -173,7 +173,13 @@ export const handlersUsuarios = [
             ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA'].includes(o.estado),
         ).length
       : 0
-    return HttpResponse.json({ cuadrilla: cuadrilla?.nombre ?? null, otsAbiertas })
+    // Ya está inactivo: no se cuenta (#61).
+    const tecnicosActivos = cuadrilla
+      ? base.usuarios.filter(
+          (u) => u.rol === 'TECNICO' && u.idCuadrilla === cuadrilla.id && u.activo,
+        ).length
+      : 0
+    return HttpResponse.json({ cuadrilla: cuadrilla?.nombre ?? null, otsAbiertas, tecnicosActivos })
   }),
 
   http.post('/api/v1/usuarios/:id/activar', ({ params }) => {

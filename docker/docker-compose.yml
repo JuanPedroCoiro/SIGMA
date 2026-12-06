@@ -12,3 +12,9 @@ services:
       - sigma_data:/var/lib/postgresql
 volumes:
   sigma_data:
+  # Fotos de incidentes y cierres. Lo monta el servicio del backend (#96) en la ruta de
+  # SIGMA_ARCHIVOS (por ejemplo /var/sigma/archivos); sin el volumen, las fotos quedan dentro del
+  # contenedor y se pierden al recrearlo. Va en el respaldo junto con la base (README).
+  # Nombre fijo, sin el prefijo del proyecto, para los comandos de respaldo.
+  sigma_archivos:
+    name: sigma_archivos

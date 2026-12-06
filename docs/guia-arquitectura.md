@@ -82,6 +82,7 @@ Reglas entre módulos:
 - Un módulo usa a otro **solo a través de su servicio `application`**, nunca de su repositorio ni de sus entidades.
 - Las relaciones entre entidades de distintos módulos se guardan **por id** (`idInstalacion`, `idCuadrilla`), no con `@ManyToOne` a la entidad del otro módulo. En la base sí hay clave foránea. Esto vale para escribir; para leer, las pantallas que cruzan módulos (pendientes, ficha con historial, mapa) usan consultas con joins que devuelven un DTO.
 - Los efectos secundarios entre módulos (bitácora, descuento de stock al cerrar) van por **eventos de dominio**, dentro de la misma transacción, como pide el anteproyecto para el registro de incidentes y el cierre (Anexo A.2).
+- **`ot` y `administracion` se usan en los dos sentidos, y se acepta (#61).** `ot` le pide a `administracion` la cuadrilla del técnico y las cuadrillas activas (`UsuarioService`, `CuadrillaService`: acceso a la OT, asignar, tomar), y `administracion` le pide a `ot` cuántas OTs abiertas tiene una cuadrilla, para avisar al desactivar un técnico o al cambiarse de cuadrilla (`OrdenTrabajoConsultaService`), y los organismos al importar instalaciones (`OrganismoService`). Son llamadas entre servicios `application`, como pide la primera regla, y el ciclo es entre paquetes, no entre beans: la aplicación arranca sin referencias circulares. Cortarlo obligaría a una interfaz o un evento solo para leer un dato. Cuando se sume ArchUnit o Spring Modulith, la regla de ciclos entre módulos tiene que exceptuar este par.
 
 **Estructura según el módulo.** La tabla de capas aplica completa solo donde hay reglas de negocio que proteger. La regla: **estructura completa donde hay reglas, mínima donde hay altas y consultas.**
 
@@ -131,18 +132,23 @@ Se usan nueve patrones, cada uno en un lugar concreto del dominio y la mayoría 
 
 | Operación | Desde | Hacia |
 | --- | --- | --- |
-| `asignar` (asignar o tomar) | Pendiente | Asignada |
+| `asignar` (Jefatura) | Pendiente | Asignada |
+| `tomar` (Técnico, para su cuadrilla y con la fecha de hoy) | Pendiente | Asignada |
 | `asignar` (reasignar) | Asignada | Asignada |
-| `liberar` (borra la cuadrilla) | Asignada, En proceso | Pendiente |
+| `liberar` (borra la cuadrilla y la fecha; conserva la hora de inicio) | Asignada, En proceso | Pendiente |
 | `iniciar` | Asignada | En proceso |
 | `pausar` | Pendiente, Asignada, En proceso | En pausa (guarda el estado anterior) |
 | `reanudar` | En pausa | El estado anterior a la pausa |
 | `cerrarTecnicamente` | En proceso | Cerrada técnica |
-| `validar` | Cerrada técnica | Validada |
-| `observar` | Cerrada técnica | Asignada |
+| `validar` (Jefatura; guarda `validada_en`) | Cerrada técnica | Validada |
+| `observar` (Jefatura, con motivo) | Cerrada técnica | Asignada, a la misma cuadrilla |
 | `anular` | Pendiente, Asignada, o En pausa si antes estaba Pendiente o Asignada | Anulada |
 
 La pausa reemplaza a la suspensión de CU-3 3a (antes «volver a Asignada»): la OT queda En pausa con su motivo (`pausa_ot`) y al reanudar vuelve a donde estaba. Una OT que ya empezó no se anula, ni siquiera desde la pausa.
+
+`tomar` es una operación aparte y no reutiliza `asignar`: desde Asignada, `asignar` reasigna, y un segundo técnico que toma al mismo tiempo le quitaría la OT al primero. Con la fila bloqueada, el segundo la encuentra Asignada y recibe 400. Qué cuadrilla tuvo la OT y cuándo queda en sus tramos (`tramo_cuadrilla_ot`), que se ven en el detalle.
+
+Validar u observar (HU-09, CU-5). El cumplimiento del SLA no se guarda: `OrdenTrabajo.cerradaEnPlazo()` lo calcula con la fecha del cierre técnico (`cerrada_en`), no con la de validación, y cerrar justo en el límite cumple. Cuenta el último cierre: si la Jefatura observa una OT cerrada en plazo y la cuadrilla la vuelve a cerrar después del límite, queda fuera de plazo, porque el cierre observado no resolvió la falla (#116). Al observar, la OT vuelve a la misma cuadrilla con el motivo; la OT guarda solo la última observación (`motivo_observacion`, `observada_en`), que la cuadrilla ve en «Mis OTs», y el historial queda en la bitácora (`OBSERVACION`). Si al último cierre le falta la foto Antes o la Después (3a), validar responde 409 `/errores/fotos-faltantes` con `momentosFaltantes`: es una advertencia, y la Jefatura valida igual reenviando con `aceptarSinFotos: true`. Las fotos de un cierre anterior a la última observación no cuentan, porque ese cierre se rechazó. El detalle trae `fotosFaltantes` para advertir antes de apretar «Validar». Una OT observada se puede liberar (HU-20) como cualquier asignada: la observación sigue con la OT y la ve la cuadrilla que la tome (#116).
 
 ```java
 // ot/domain/EstadoOT.java (extracto): cada estado sabe qué operaciones admite (Fig. 18)
@@ -407,7 +413,7 @@ class BitacoraListener {
 }
 ```
 
-La bitácora (`registro_auditoria`, HU-12) se graba en la misma transacción que la acción: `AuditoriaService.registrar` es `Propagation.MANDATORY`, así que un evento publicado sin transacción falla en lugar de perderse (con `@TransactionalEventListener(BEFORE_COMMIT)`, Spring lo descartaría sin avisar). Si la acción vuelve atrás, el registro también; si el registro falla, falla la acción. **Para auditar una acción nueva:** publicar su evento con quién (`idUsuario`) y cuándo (`ocurridoEn`, del `Clock`) y mapearlo en `BitacoraListener`; si la acción es nueva, sumarla a `AccionAuditada` y al CHECK de la tabla con una migración. Nunca poner contraseñas ni hashes en los valores. La tabla no lleva `BaseEntity` (solo se inserta) y un trigger rechaza UPDATE, DELETE y TRUNCATE.
+La bitácora (`registro_auditoria`, HU-12) se graba en la misma transacción que la acción: `AuditoriaService.registrar` es `Propagation.MANDATORY`, así que un evento publicado sin transacción falla en lugar de perderse (con `@TransactionalEventListener(BEFORE_COMMIT)`, Spring lo descartaría sin avisar). Si la acción vuelve atrás, el registro también; si el registro falla, falla la acción. **Para auditar una acción nueva:** publicar su evento con quién (`idUsuario`) y cuándo (`ocurridoEn`, del `Clock`) y mapearlo en `BitacoraListener`; si la acción es nueva, sumarla a `AccionAuditada` y al CHECK de la tabla con una migración. Nunca poner contraseñas ni hashes en los valores, ni textos libres que puedan traer datos personales, como el nombre de un archivo. Subir fotos a un incidente es acción crítica (#127): cada subida deja `FOTOS_AGREGADAS` con la cantidad y los ids de las fotos, también la que sigue al registro, porque el frontend sube las fotos en un pedido aparte. La tabla no lleva `BaseEntity` (solo se inserta) y un trigger rechaza UPDATE, DELETE y TRUNCATE.
 
 **6. Tests mínimos de la funcionalidad**
 
@@ -442,9 +448,10 @@ La bitácora (`registro_auditoria`, HU-12) se graba en la misma transacción que
 
 **API REST**
 
-- Prefijo `/api/v1` y recursos en plural, como fija 1.13.1.6.1: `/incidentes`, `/ordenes-trabajo`, `/instalaciones`, `/materiales`, `/movimientos-stock`.
-- Las acciones de negocio que cambian el estado son subrecursos con POST: `POST /ordenes-trabajo/{id}/asignacion`, `.../cierre-tecnico`, `.../validacion`.
-- Códigos: 200 lectura, 201 creación con `Location`, 204 sin cuerpo, 400 validación, 401 sin sesión, 403 rol, 404 no existe, 409 conflicto de estado o de versión.
+- Prefijo `/api/v1` y recursos en plural, como fija 1.13.1.6.1: `/incidentes`, `/ordenes`, `/instalaciones`, `/materiales`, `/movimientos-stock`.
+- Las acciones de negocio que cambian el estado son subrecursos con POST: `POST /ordenes/{id}/iniciar`, `/ordenes/{id}/pausar`, `/ordenes/{id}/cerrar` (cierre técnico, con `idOperacion` para la idempotencia), `/ordenes/{id}/anular`, `/ordenes/{id}/tomar`, `/ordenes/{id}/liberar`, `/ordenes/{id}/validar` y `/ordenes/{id}/observar`. Cada grupo de acciones tiene su controller (`PausaOtController`, `TomaOtController`, `ValidacionOtController`...), y el detalle, `GET /ordenes/{id}`, el suyo: `OrdenTrabajoController` (#127). La bandeja del técnico es `GET /mis-ots`, y las pendientes que puede tomar, `GET /mis-ots/pendientes-sin-asignar`. Las OTs que esperan la validación de la Jefatura, `GET /pendientes/por-validar`. Su cuadrilla es `GET /mi-cuadrilla` (la actual, cuántas OTs dejaría de ver y las activas), y se cambia con `POST /mi-cuadrilla/cambiar` (HU-20); los recursos `mi-`/`mis-` actúan siempre sobre el usuario en sesión.
+- Desactivar un usuario (`POST /usuarios/{id}/desactivar`, CU-13d) responde 200 con `{ cuadrilla, otsAbiertas, tecnicosActivos }`: si es un técnico, cuántas OTs asignadas, en proceso o en pausa tiene su cuadrilla y cuántos técnicos activos le quedan, para que la Jefatura reasigne o sume uno (3a, #61); para los demás roles, `null` y ceros. Activar un usuario y desactivar una cuadrilla responden 204.
+- Códigos: 200 lectura, 201 creación con `Location`, 204 sin cuerpo, 400 validación, 401 sin sesión, 403 rol, 404 no existe, 409 conflicto de estado o de versión, o una advertencia que hay que confirmar (fotos que faltan al validar).
 - **Listados paginados desde la primera pantalla** (decidido el 17/10): `?page=0&size=20&sort=fechaLimiteSla,asc`; respuesta `PageResponse<T>` con `content`, `page`, `size`, `totalElements`. Tamaño por defecto 20 y máximo 100 (`spring.data.web.pageable.max-page-size=100`). Los filtros van como parámetros (`?estado=ASIGNADA&idCuadrilla=3`).
   - **Se paginan:** OT, incidentes, instalaciones, movimientos de stock, auditoría y usuarios, es decir, todo lo que crece con el uso.
   - **No se paginan:** los catálogos chicos (organismos, categorías de falla, reglas de SLA, cuadrillas), que se devuelven como lista completa para los desplegables.
@@ -502,6 +509,32 @@ Reglas para lo que venga:
 - El frontend llama siempre con el `cliente` compartido (envía la cookie y el token). Después del login **y del logout** vuelve a pedir `GET /api/v1/sesion`: así carga el estado real y recibe el token CSRF nuevo, que Spring renueva en los dos casos.
 - Pendiente: `server.servlet.session.cookie.secure=true` en el perfil del servidor (deploy) y cortar la sesión de un usuario en el momento en que se lo desactiva (fuera del sprint 1).
 
+## Logs técnicos (#95)
+
+Pedido del Taller de Deploy (27/10): en un contenedor no hay dónde entrar a mirar, así que la aplicación deja logs para diagnosticar los problemas en el servidor.
+
+**Los logs técnicos no son la bitácora.** La bitácora (HU-12, `registro_auditoria`) es un registro de negocio: está en la base, solo admite inserciones, se graba en la misma transacción que la acción y la consulta la Jefatura. Los logs técnicos salen por la consola, la plataforma los guarda un tiempo, solo los leen los desarrolladores y no tienen valor de auditoría. Si una acción tiene que quedar registrada para el negocio, va a la bitácora; un log no la reemplaza.
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Salida | Consola (stdout), nunca archivos. En el perfil `prod`, JSON (ECS) para que la plataforma lo indexe; en desarrollo, texto | `application.properties`, `application-prod.properties` |
+| Id de correlación | Cada pedido recibe un id (`idCorrelacion`) que va en todas sus líneas, en la cabecera `X-Request-Id` y en las respuestas 500. Si llega uno válido del proxy, se reutiliza; uno con caracteres raros se descarta para que no se pueda inyectar texto en los logs | `IdCorrelacionFilter` |
+| Usuario | El id del usuario en sesión (`idUsuario`) va en todas las líneas del pedido. En el pedido de login todavía no hay sesión: el id va en el mensaje | `UsuarioEnLogFilter` (en la cadena de Spring Security) |
+| Entidad | El id de la OT, del incidente o de la instalación va en el mensaje (`OT 12 generada para el incidente 14`) | Cada log |
+| ERROR | Fallas. Toda excepción no controlada se loguea con su stack trace y responde un 500 genérico con el `idCorrelacion`, para buscar el log cuando alguien reporta el error | `GlobalExceptionHandler.inesperado` |
+| WARN | Lo raro pero manejado: bloqueo por intentos fallidos (una vez, al bloquearse), ingreso con un correo no registrado, importación rechazada y edición concurrente | `IntentosIngresoListener`, `ImportacionInstalacionesController`, `GlobalExceptionHandler` |
+| INFO | Eventos de negocio: incidente registrado o cerrado sin OT, OT generada, asignada, anulada o que cambió de estado, ingreso de un usuario e importación. Escuchan los mismos eventos que la bitácora, después del commit: solo se loguea lo que quedó guardado | `LogEventosOt`, `IntentosIngresoListener` |
+| DEBUG | Solo en el perfil `dev` (`logging.level.com.ciemsa.sigma=DEBUG`) | `application-dev.properties` |
+| Salud | `GET /actuator/health`, sin sesión y sin detalles. Actuator expone solo `health` | `application.properties`, `SecurityConfig` |
+
+Reglas para lo que venga:
+
+- **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones), que pueden traer datos personales (Ley 18.331). Solo ids, estados y cantidades.
+- Para loguear un evento de negocio nuevo, agregar un método en `LogEventosOt` (o en un listener igual en su módulo) con `@TransactionalEventListener(fallbackExecution = true)`. No loguear dentro de la entidad ni del controller.
+- Una excepción que ya maneja `GlobalExceptionHandler` no se loguea de nuevo donde se lanza: el manejador decide el nivel.
+- Usar `@Slf4j` de Lombok y los parámetros de SLF4J (`log.info("OT {} asignada", id)`), nunca la concatenación de strings.
+- El servidor arranca con `SPRING_PROFILES_ACTIVE=prod` (#96).
+
 
 ## Frontend React
 
@@ -522,7 +555,7 @@ src/
     │   ├── pages/         # RegistrarIncidentePage
     │   └── types.ts       # tipos que reflejan los DTOs del backend
     ├── ordenes-trabajo/   # tablero de pendientes, asignación, validación, anulación
-    ├── tecnico/           # Mis OTs, iniciar, suspender, cerrar con fotos (vista móvil)
+    ├── tecnico/           # Mis OTs (GET /mis-ots), iniciar (POST /ordenes/{id}/iniciar), pausar y cerrar con fotos (POST /ordenes/{id}/cerrar), vista móvil
     ├── planificacion/     # semana por cuadrilla y reprogramación
     ├── activos/           # ficha, historial y mapa (Leaflet)
     ├── inventario/        # stock y movimientos
@@ -637,8 +670,8 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Fotos detrás de `AlmacenArchivos` | Anteproyecto Fig. 5 y Fig. 19 |
 | Java 25 | Anteproyecto V16 (Tabla 16) |
 | Listados paginados | Esta guía, API REST (17/10) |
-
 | Sesión de servidor con cookie HttpOnly + CSRF (`formLogin`, `csrf.spa()`), sin JWT | Anteproyecto 1.11.4 y Fig. 19; esta guía, «Seguridad (HU-01)», verificado en #18 |
 | Lombok en el backend (`@Getter`, `@RequiredArgsConstructor`; sin `@Data` ni `@Setter` en entidades) | Esta guía (#19) |
+| Logs técnicos a stdout, en JSON (ECS) en el servidor, con id de correlación y de usuario; separados de la bitácora | Taller de Deploy (27/10); esta guía, «Logs técnicos (#95)» |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.

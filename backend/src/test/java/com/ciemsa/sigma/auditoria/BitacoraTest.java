@@ -21,6 +21,7 @@ import com.ciemsa.sigma.administracion.Usuario;
 import com.ciemsa.sigma.administracion.UsuarioRepository;
 import com.ciemsa.sigma.administracion.dto.CuadrillaRequest;
 import com.ciemsa.sigma.administracion.dto.CuadrillaResponse;
+import com.ciemsa.sigma.ot.domain.OrdenObservada;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -89,6 +91,7 @@ class BitacoraTest {
   @Autowired private JdbcTemplate jdbc;
   @Autowired private JsonMapper jsonMapper;
   @Autowired private TransactionTemplate transacciones;
+  @Autowired private ApplicationEventPublisher publicador;
   @Autowired private AuditoriaService auditoriaService;
   @Autowired private CuadrillaService cuadrillaService;
   @Autowired private UsuarioRepository usuarioRepository;
@@ -166,6 +169,8 @@ class BitacoraTest {
     assertThat(nuevo.get("idCategoriaFalla").asLong()).isEqualTo(idCategoria);
     assertThat(nuevo.get("origen").asString()).isEqualTo("MONITOREO");
     assertThat(nuevo.get("prioridad").asString()).isEqualTo("MEDIA");
+    // #86: el estado con el que se registró, no CON_OT (la OT se genera después).
+    assertThat(nuevo.get("estado").asString()).isEqualTo("ABIERTO");
     assertThat(nuevo.get("tercero").isNull()).isTrue();
     assertThat(nuevo.has("descripcion")).isFalse();
     assertThat(registros(EntidadAuditada.ORDEN_TRABAJO, idOt))
@@ -190,6 +195,8 @@ class BitacoraTest {
         .containsExactly(AccionAuditada.REGISTRO, AccionAuditada.CIERRE_SIN_OT);
     Registro registro = registros(EntidadAuditada.INCIDENTE, idIncidente).get(0);
     assertThat(registro.nuevo().get("tercero").asString()).isEqualTo("UTE");
+    // #86: el REGISTRO guarda EN_ESPERA_TERCERO y el cierre, CERRADO_SIN_OT.
+    assertThat(registro.nuevo().get("estado").asString()).isEqualTo("EN_ESPERA_TERCERO");
     Registro cierre = registros(EntidadAuditada.INCIDENTE, idIncidente).get(1);
     esDe(cierre, AccionAuditada.CIERRE_SIN_OT, jefatura);
     assertThat(cierre.nuevo().get("estado").asString()).isEqualTo("CERRADO_SIN_OT");
@@ -621,6 +628,26 @@ class BitacoraTest {
     mvc.perform(get("/api/v1/bitacora?size=500").with(user(jefatura)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tamanio").value(100));
+  }
+
+  /**
+   * La observación (HU-09) queda con su motivo. Se publica el evento directo porque el endpoint
+   * llega en un paso posterior; el recorrido completo lo prueba su test de integración.
+   */
+  @Test
+  void observarOt_dejaLaObservacionConElMotivo() {
+    Long idOt = 900_000_000L + System.nanoTime() % 1_000_000;
+
+    transacciones.executeWithoutResult(
+        tx ->
+            publicador.publishEvent(
+                new OrdenObservada(idOt, "Falta la foto del después", jefatura.getId(), AHORA)));
+
+    Registro observacion =
+        unico(registros(EntidadAuditada.ORDEN_TRABAJO, idOt), AccionAuditada.OBSERVACION);
+    esDe(observacion, AccionAuditada.OBSERVACION, jefatura);
+    assertThat(observacion.anterior()).isNull();
+    assertThat(observacion.nuevo().get("motivo").asString()).isEqualTo("Falta la foto del después");
   }
 
   // --- Helpers ---

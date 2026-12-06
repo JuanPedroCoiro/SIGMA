@@ -1,13 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  obtenerProblemDetail,
+  tipoProblema,
+  TIPOS_PROBLEMA,
+} from '../../../shared/api/problemDetail'
+import { CLAVE_INSTALACIONES } from '../../activos/hooks/useInstalaciones'
+import { CLAVE_RESUMEN_INICIO } from '../../pendientes/hooks/useResumenInicio'
+import {
   anularOrden,
   asignarOrdenes,
+  cerrarOrden,
+  iniciarOrden,
+  liberarOrden,
+  listarFotosOrden,
   obtenerCargaPorCuadrilla,
+  observarOrden,
   obtenerOrden,
   pausarOrden,
   reanudarOrden,
+  tomarOrden,
+  validarOrden,
 } from '../api/ordenesApi'
-import type { DatosAsignacion, DatosPausa, OrdenTrabajoDetalle } from '../types'
+import type { FotoParaCierre } from '../fotosCierre'
+import type { DatosAsignacion, DatosCierre, DatosPausa, OrdenTrabajoDetalle } from '../types'
 
 export const CLAVE_ORDENES = 'ordenes'
 
@@ -52,6 +67,41 @@ export function useAnularOrden(id: number) {
 }
 
 /**
+ * HU-09: validar. Al aprobar, la OT sale de «Por validar» (que está bajo [CLAVE_ORDENES]) y entra
+ * al historial de la instalación.
+ */
+export function useValidarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: (aceptarSinFotos: boolean) => validarOrden(id, aceptarSinFotos),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: [CLAVE_INSTALACIONES] }),
+      ]),
+  })
+}
+
+/**
+ * HU-09 (4a): observar con motivo. La OT vuelve a la bandeja de la cuadrilla y está abierta otra
+ * vez: también cambia el resumen del inicio (vencidas y por vencer de la Jefatura, OTs de hoy del
+ * técnico).
+ */
+export function useObservarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: (motivo: string) => observarOrden(id, motivo),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/**
  * HU-05: asignar o reasignar varias OTs. Invalida todas las consultas de órdenes: el tablero, los
  * detalles y la carga por cuadrilla.
  */
@@ -70,4 +120,106 @@ export function useCargaPorCuadrilla(fecha: string) {
     queryFn: () => obtenerCargaPorCuadrilla(fecha),
     enabled: fecha !== '',
   })
+}
+
+/** Si el error es «ya está En proceso»: el reintento de un inicio que ya se hizo (HU-07). */
+function yaEstabaEnProceso(error: unknown) {
+  const problema = obtenerProblemDetail(error)
+  return (
+    tipoProblema(problema) === TIPOS_PROBLEMA.transicionInvalida &&
+    problema?.estadoActual === 'EN_PROCESO'
+  )
+}
+
+/**
+ * CU-3 paso 2: Asignada → En proceso. Si ya estaba En proceso (el primer intento llegó pero se
+ * perdió la respuesta, o lo inició un compañero), es un éxito: se trae la OT como está.
+ */
+export function useIniciarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        return await iniciarOrden(id)
+      } catch (error) {
+        if (yaEstabaEnProceso(error)) return obtenerOrden(id)
+        throw error
+      }
+    },
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/**
+ * HU-20 (CU-2 1a): el técnico toma una OT pendiente para su cuadrilla. Si falla (otra cuadrilla la
+ * tomó o la Jefatura la asignó al mismo tiempo), igual se recargan las listas: así deja de figurar
+ * entre las pendientes sin asignar.
+ */
+export function useTomarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: () => tomarOrden(id),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+    onError: () => queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] }),
+  })
+}
+
+/**
+ * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después el técnico ya no la
+ * puede abrir (no es de su cuadrilla): la pantalla lo lleva a «Mis OTs».
+ */
+export function useLiberarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: () => liberarOrden(id),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/** Lo que manda el formulario de cierre: los datos (con el idOperacion) y las fotos elegidas. */
+export type EnvioCierre = {
+  datos: DatosCierre
+  fotos: readonly FotoParaCierre[]
+}
+
+/**
+ * CU-3 pasos 6 a 10 con las fotos (HU-08). El idOperacion lo genera el formulario una vez y lo
+ * repite en cada reintento. Al cerrar se recargan la OT, la bandeja, las fotos del cierre y el
+ * resumen del inicio.
+ */
+export function useCerrarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: ({ datos, fotos }: EnvioCierre) => cerrarOrden(id, datos, fotos),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: [CLAVE_FOTOS_ORDEN, id] }),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/** Clave propia: después del cierre (#89) se invalida con queryKey [CLAVE_FOTOS_ORDEN, id]. */
+export const CLAVE_FOTOS_ORDEN = 'fotos-orden'
+
+/** Las fotos del cierre técnico de la OT (#90). */
+export function useFotosOrden(id: number) {
+  return useQuery({ queryKey: [CLAVE_FOTOS_ORDEN, id], queryFn: () => listarFotosOrden(id) })
 }

@@ -1,4 +1,5 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
+import { FichaInstalacionPage } from '../features/activos/pages/FichaInstalacionPage'
 import { InstalacionesPage } from '../features/activos/pages/InstalacionesPage'
 import { CuadrillasPage } from '../features/administracion/pages/CuadrillasPage'
 import { EditarCuadrillaPage } from '../features/administracion/pages/EditarCuadrillaPage'
@@ -9,13 +10,16 @@ import { UsuarioDetallePage } from '../features/administracion/pages/UsuarioDeta
 import { UsuariosPage } from '../features/administracion/pages/UsuariosPage'
 import { InicioSesionPage } from '../features/autenticacion/pages/InicioSesionPage'
 import { EstadoPage } from '../features/estado/pages/EstadoPage'
+import { IntervencionPage } from '../features/ot/pages/IntervencionPage'
 import { OrdenDetallePage } from '../features/ot/pages/OrdenDetallePage'
 import { RegistrarIncidentePage } from '../features/ot/pages/RegistrarIncidentePage'
 import { InicioPage } from './InicioPage'
 import { Layout } from './layout/Layout'
 import { NoEncontradaPage } from './NoEncontradaPage'
 import { RutaProtegida } from './rutas/RutaProtegida'
+import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
+import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
 
 export const rutas: RouteObject[] = [
   { path: '/iniciar-sesion', element: <InicioSesionPage /> },
@@ -35,13 +39,27 @@ export const rutas: RouteObject[] = [
             ],
           },
           {
-            // El técnico solo ve las OTs de su cuadrilla: lo verifica el backend.
+            // El técnico solo ve las OTs de su cuadrilla: lo verifica el backend. La ficha de la
+            // instalación es para todos (HU-10); el listado de instalaciones, no.
             element: <RutaProtegida roles={['JEFATURA', 'OPERADOR', 'TECNICO']} />,
-            children: [{ path: 'ordenes/:id', element: <OrdenDetallePage /> }],
+            children: [
+              { path: 'ordenes/:id', element: <OrdenDetallePage /> },
+              { path: 'instalaciones/:id', element: <FichaInstalacionPage /> },
+            ],
+          },
+          {
+            // Bandeja e intervención del técnico (HU-07): solo las OTs de su cuadrilla.
+            element: <RutaProtegida roles={['TECNICO']} />,
+            children: [
+              { path: 'mis-ots', element: <MisOtsPage /> },
+              { path: 'mis-ots/:id', element: <IntervencionPage /> },
+            ],
           },
           {
             element: <RutaProtegida roles={['JEFATURA']} />,
             children: [
+              // Validar u observar (HU-09, CU-5): solo la Jefatura.
+              { path: 'por-validar', element: <PorValidarPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },

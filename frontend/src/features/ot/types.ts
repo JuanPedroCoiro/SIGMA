@@ -68,7 +68,10 @@ export type IncidenteDeOT = {
   causa: string | null
 }
 
-/** GET /api/v1/ordenes/{id}, y la respuesta de pausar, reanudar, anular y asignar (#57). */
+/**
+ * GET /api/v1/ordenes/{id}, y la respuesta de pausar, reanudar, anular y asignar (#57), iniciar y
+ * cerrar (HU-07), y validar u observar (HU-09).
+ */
 export type OrdenTrabajoDetalle = {
   id: number
   numero: string
@@ -90,6 +93,51 @@ export type OrdenTrabajoDetalle = {
   /** null si la OT ya no está abierta. */
   tiempos: TiemposOT | null
   pausas: PausaOT[]
+  /** Cuándo empezó la intervención (HU-07); null si todavía no empezó. */
+  iniciadaEn: string | null
+  /** El último cierre técnico (HU-07); null si nunca se cerró. */
+  cierre: CierreTecnico | null
+  /**
+   * Si el último cierre fue dentro de la fecha límite (HU-09, CU-5): se mide con la fecha del cierre
+   * técnico, no con la de validación. null si nunca se cerró o no tiene SLA.
+   */
+  cerradaEnPlazo: boolean | null
+  /** La última observación de la Jefatura (HU-09, CU-5 4a); null si nunca se observó. */
+  observacion: Observacion | null
+  /** Cuándo la aprobó la Jefatura (HU-09); null si no se validó. */
+  validadaEn: string | null
+  /**
+   * Solo mientras está Cerrada técnicamente: los momentos obligatorios (Antes y Después) sin foto en
+   * el último cierre (CU-5 3a). Vacía en cualquier otro estado.
+   */
+  fotosFaltantes: MomentoFoto[]
+  /** Qué cuadrilla tuvo la OT y cuándo (HU-20), del más viejo al más nuevo. */
+  tramos: TramoOT[]
+}
+
+/** Una observación de la Jefatura al validar (HU-09, CU-5 4a): qué tiene que corregir la cuadrilla. */
+export type Observacion = {
+  motivo: string
+  observadaEn: string
+}
+
+/** Largo máximo del motivo de una observación (OrdenTrabajo.LARGO_MAXIMO_OBSERVACION). */
+export const LARGO_MAXIMO_OBSERVACION = 500
+
+/** El cierre técnico de la OT, como lo devuelve OrdenTrabajoDetalle.Cierre. */
+export type CierreTecnico = {
+  diagnostico: string
+  solucion: string
+  observaciones: string | null
+  cerradaEn: string
+}
+
+/** Un tramo de OrdenTrabajoDetalle.tramos (HU-20): `hasta` es null mientras la cuadrilla la tiene. */
+export type TramoOT = {
+  idCuadrilla: number
+  nombreCuadrilla: string
+  desde: string
+  hasta: string | null
 }
 
 /** POST /api/v1/ordenes/{id}/pausar. */
@@ -217,4 +265,26 @@ export type DatosIncidente = {
   descripcion: string
   tercero: string | null
   causa: string | null
+}
+
+/** Momento de una foto del cierre técnico (#90, HU-08). */
+export type MomentoFoto = 'ANTES' | 'DURANTE' | 'DESPUES'
+
+export const MOMENTOS_FOTO: readonly MomentoFoto[] = ['ANTES', 'DURANTE', 'DESPUES']
+
+export const ETIQUETA_MOMENTO: Record<MomentoFoto, string> = {
+  ANTES: 'Antes',
+  DURANTE: 'Durante',
+  DESPUES: 'Después',
+}
+
+/** Una foto del cierre técnico, de GET /api/v1/ordenes/{id}/fotos (#90). */
+export type FotoCierre = FotoIncidente & { momento: MomentoFoto }
+
+/** Lo que envía el técnico al cerrar (CU-3, pasos 6 a 10), además de las fotos. */
+export type DatosCierre = {
+  idOperacion: string
+  diagnostico: string
+  solucion: string
+  observaciones?: string
 }

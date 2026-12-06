@@ -1,5 +1,4 @@
 import { Link, useParams } from 'react-router-dom'
-import { useSesion } from '../../../app/sesion/useSesion'
 import { obtenerProblemDetail } from '../../../shared/api/problemDetail'
 import {
   formatearFechaHoraMontevideo,
@@ -7,8 +6,11 @@ import {
   formatearHoraMontevideo,
 } from '../../../shared/lib/fechas'
 import { AccionesPausa } from '../components/AccionesPausa'
+import { AccionesValidacion } from '../components/AccionesValidacion'
+import { PlazoCierre } from '../components/PlazoCierre'
+import { FotosDelIncidente } from '../components/FotosIncidente'
+import { FotosDeLaIntervencion } from '../components/FotosIntervencion'
 import { formatearDuracion } from '../duracion'
-import { useFotosIncidente } from '../hooks/useIncidentes'
 import { useOrden } from '../hooks/useOrden'
 import {
   ETIQUETA_ESTADO_OT,
@@ -17,10 +19,19 @@ import {
   ETIQUETA_PRIORIDAD,
   MOTIVO_QUE_REINICIA_SLA,
   MOTIVOS_PAUSA,
+  type EstadoOT,
   type IncidenteDeOT,
   type OrdenTrabajoDetalle,
 } from '../types'
 import './OrdenDetallePage.css'
+
+/** Mientras la OT está abierta, la observación dice qué hay que corregir (HU-09, CU-5 4a). */
+const ESTADOS_EN_CORRECCION: readonly EstadoOT[] = [
+  'PENDIENTE',
+  'ASIGNADA',
+  'EN_PROCESO',
+  'EN_PAUSA',
+]
 
 function mensajeDeError(error: unknown) {
   const status = obtenerProblemDetail(error)?.status
@@ -58,7 +69,10 @@ export function OrdenDetallePage() {
         <dd>{datos.tipo === 'CORRECTIVA' ? 'Correctiva' : 'Preventiva'}</dd>
         <dt>Instalación</dt>
         <dd>
-          {datos.instalacion.codigo} — {datos.instalacion.nombre}
+          {/* La ficha la ven todos los roles (HU-10): el técnico la consulta antes de intervenir. */}
+          <Link to={`/instalaciones/${datos.instalacion.id}`}>
+            {datos.instalacion.codigo} — {datos.instalacion.nombre}
+          </Link>
         </dd>
         <dt>Cuadrilla</dt>
         <dd>{datos.cuadrilla?.nombre ?? 'Sin asignar'}</dd>
@@ -81,9 +95,20 @@ export function OrdenDetallePage() {
         </div>
       )}
 
+      {datos.observacion && ESTADOS_EN_CORRECCION.includes(datos.estado) && (
+        <div className="alerta alerta-aviso" role="status">
+          <strong>Observada por la Jefatura</strong> el{' '}
+          {formatearFechaHoraMontevideo(datos.observacion.observadaEn)}: {datos.observacion.motivo}
+        </div>
+      )}
+
       <AccionesPausa orden={datos} />
 
+      {datos.cierre && <Cierre orden={datos} />}
+
       {datos.incidente && <Incidente incidente={datos.incidente} />}
+
+      <FotosDeLaIntervencion idOrden={datos.id} />
 
       {datos.tiempos && (
         <section aria-labelledby="titulo-tiempos">
@@ -141,6 +166,87 @@ export function OrdenDetallePage() {
           </table>
         )}
       </section>
+
+      <section aria-labelledby="titulo-tramos">
+        <h2 id="titulo-tramos">Cuadrillas a cargo</h2>
+        {datos.tramos.length === 0 ? (
+          <p>Ninguna cuadrilla la tuvo todavía.</p>
+        ) : (
+          <table className="orden-pausas">
+            <thead>
+              <tr>
+                <th scope="col">Cuadrilla</th>
+                <th scope="col">Desde</th>
+                <th scope="col">Hasta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.tramos.map((tramo) => (
+                <tr key={`${tramo.idCuadrilla}-${tramo.desde}`}>
+                  <td>{tramo.nombreCuadrilla}</td>
+                  <td className="orden-pausas-fija">{formatearFechaHoraMontevideo(tramo.desde)}</td>
+                  <td className="orden-pausas-fija">
+                    {tramo.hasta ? formatearFechaHoraMontevideo(tramo.hasta) : 'A cargo'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </section>
+  )
+}
+
+/**
+ * El último cierre técnico (HU-07) y, para validarlo (HU-09, CU-5): si fue dentro del plazo, la
+ * duración de la intervención, la observación anterior si volvió observada, y validar u observar.
+ * Si la Jefatura lo observó y la OT volvió a la cuadrilla, es un «Cierre observado»: se muestra
+ * qué se rechazó, pero no su plazo, que ya no cuenta (#125).
+ */
+function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
+  const cierre = orden.cierre
+  if (!cierre) return null
+  const vigente = orden.estado === 'CERRADA_TECNICA' || orden.estado === 'VALIDADA'
+  const duracion =
+    orden.iniciadaEn &&
+    (new Date(cierre.cerradaEn).getTime() - new Date(orden.iniciadaEn).getTime()) / 60_000
+  return (
+    <section aria-labelledby="titulo-cierre">
+      <h2 id="titulo-cierre">{vigente ? 'Cierre técnico' : 'Cierre observado'}</h2>
+      <dl className="orden-datos">
+        <Fila termino="Diagnóstico" valor={cierre.diagnostico} />
+        <Fila termino="Solución" valor={cierre.solucion} />
+        {cierre.observaciones && <Fila termino="Observaciones" valor={cierre.observaciones} />}
+        <Fila termino="Cerrada" valor={formatearFechaHoraMontevideo(cierre.cerradaEn)} />
+        {orden.iniciadaEn && (
+          <Fila
+            termino="Inicio de la intervención"
+            valor={formatearFechaHoraMontevideo(orden.iniciadaEn)}
+          />
+        )}
+        {typeof duracion === 'number' && (
+          <Fila termino="Duración de la intervención" valor={formatearDuracion(duracion)} />
+        )}
+        {vigente && (
+          <>
+            <dt>Plazo</dt>
+            <dd>
+              <PlazoCierre cerradaEnPlazo={orden.cerradaEnPlazo} />
+            </dd>
+          </>
+        )}
+        {orden.observacion && orden.estado === 'CERRADA_TECNICA' && (
+          <Fila
+            termino="Observación anterior"
+            valor={`${orden.observacion.motivo} (${formatearFechaHoraMontevideo(orden.observacion.observadaEn)})`}
+          />
+        )}
+        {orden.validadaEn && (
+          <Fila termino="Validada" valor={formatearFechaHoraMontevideo(orden.validadaEn)} />
+        )}
+      </dl>
+      <AccionesValidacion orden={orden} />
     </section>
   )
 }
@@ -160,38 +266,6 @@ function Incidente({ incidente }: { incidente: IncidenteDeOT }) {
       </dl>
       <FotosDelIncidente idIncidente={incidente.id} />
     </section>
-  )
-}
-
-/**
- * Las fotos del incidente (#71). El backend solo se las muestra a Operador y Jefatura, como el
- * registro; al Técnico no se le piden. Sin fotos, no se muestra nada.
- */
-function FotosDelIncidente({ idIncidente }: { idIncidente: number }) {
-  const sesion = useSesion()
-  const puedeVer =
-    sesion.estado === 'autenticado' &&
-    (sesion.usuario.rol === 'OPERADOR' || sesion.usuario.rol === 'JEFATURA')
-  const fotos = useFotosIncidente(idIncidente, puedeVer)
-
-  if (!puedeVer || fotos.isPending) return null
-  if (fotos.isError) {
-    return <p className="campo-ayuda">No se pudieron cargar las fotos del incidente.</p>
-  }
-  if (fotos.data.length === 0) return null
-  return (
-    <>
-      <h3 className="orden-fotos-titulo">Fotos</h3>
-      <ul className="orden-fotos" aria-label="Fotos del incidente">
-        {fotos.data.map((foto) => (
-          <li key={foto.id}>
-            <a href={foto.url} target="_blank" rel="noreferrer">
-              <img src={foto.url} alt={foto.nombreOriginal} loading="lazy" />
-            </a>
-          </li>
-        ))}
-      </ul>
-    </>
   )
 }
 

@@ -102,6 +102,7 @@ class IncidenteServiceTest {
                 ID_CATEGORIA,
                 OrigenIncidente.RECLAMO_ORGANISMO,
                 Prioridad.MEDIA,
+                EstadoIncidente.ABIERTO,
                 null,
                 null,
                 ID_USUARIO,
@@ -155,6 +156,7 @@ class IncidenteServiceTest {
             IncidenteRegistrado.class,
             e -> {
               assertThat(e.prioridad()).isEqualTo(Prioridad.ALTA);
+              assertThat(e.estado()).isEqualTo(EstadoIncidente.EN_ESPERA_TERCERO);
               assertThat(e.tercero()).isEqualTo("UTE");
               assertThat(e.causa()).isEqualTo("Corte de energía");
             });

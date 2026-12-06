@@ -75,10 +75,11 @@ Todos los datos son ficticios y solo se cargan en el entorno local, nunca en el 
 
 Instalaciones `DEV-001` a `DEV-027`, repartidas por las rutas 1, 5, 8 y 9 y la Interbalnearia. Casos especiales para las pruebas: `DEV-006` está inactiva y `DEV-007` es del «Organismo Dev sin SLA», sin reglas de SLA. Los datos de catálogo están en `db/datos-dev/R__datos_desarrollo.sql`. Si ya existe un usuario, una cuadrilla o una instalación con el mismo correo, nombre o código, se deja como está.
 
-**Escenario de la demo.** Al arrancar, si la base no tiene incidentes, el backend genera 28 incidentes con sus OTs, todos con fechas relativas a ese arranque:
+**Escenario de la demo.** Al arrancar, si la base no tiene incidentes, el backend genera 31 incidentes con sus OTs, todos con fechas relativas a ese arranque:
 
 - OTs vencidas (una ya asignada), por vencer, pendientes en plazo y asignadas a las cuatro cuadrillas para hoy y mañana (una reasignada).
 - Una OT con «SLA sin definir», dos en pausa (por UTE y por materiales), una reanudada tras un tercero y dos anuladas.
+- Una OT en proceso (Norte) y dos cerradas técnicamente con diagnóstico y solución: una en plazo (Este) y otra fuera de plazo (Norte), para validar u observar.
 - Tres incidentes en espera de un tercero (UTE, Antel y Tigo), uno cerrado sin OT y uno cuya OT se generó al resolverse la espera.
 
 Las acciones pasan por los servicios con el usuario que corresponde (operadores, Jefatura y técnicos), así la bitácora muestra quién hizo qué. Las instalaciones `DEV-001` a `DEV-006` quedan sin incidentes, para las pruebas funcionales. Lo genera `datosdemo/GeneradorDatosDemo`.
@@ -102,6 +103,43 @@ npm run dev
 ```
 
 `npm ci` instala exactamente las versiones de `package-lock.json`. Se corre la primera vez y cada vez que cambie el lock. El frontend queda en `http://localhost:5173`.
+
+## Respaldo y restauración
+
+Un respaldo tiene dos partes: la base (volumen `sigma_data`) y las fotos de incidentes y cierres (volumen `sigma_archivos`, donde apunta `SIGMA_ARCHIVOS` en el servidor). En la base solo se guarda la ubicación de cada foto: una sin la otra no sirve. En desarrollo, sin el backend en Docker, las fotos están en `~/.sigma/archivos`.
+
+Los comandos usan el usuario y la base por defecto (`sigma_user`, `sigma_db`): si `docker/.env` define otros, usar esos. En PowerShell, los archivos binarios no se pasan con `>`, `<` ni `|`, porque Windows PowerShell los corrompe. El volcado se escribe dentro del contenedor y se copia con `docker cp`.
+
+**Respaldar**, en este orden: primero la base y después las fotos. Así cada foto que figura en el volcado ya está guardada cuando se copian los archivos. Si queda alguna foto de más, sin su fila, no molesta.
+
+```powershell
+docker exec sigma-db pg_dump -U sigma_user -d sigma_db -Fc -f /tmp/sigma.dump
+docker cp sigma-db:/tmp/sigma.dump .\sigma.dump
+docker exec sigma-db rm /tmp/sigma.dump
+docker run --rm -v sigma_archivos:/datos:ro -v "${PWD}:/respaldo" alpine:3.22 tar czf /respaldo/sigma-archivos.tar.gz -C /datos .
+```
+
+Quedan `sigma.dump` y `sigma-archivos.tar.gz` en la carpeta actual. Hay que guardarlos fuera del servidor.
+
+**Restaurar**, con el backend detenido (nadie conectado a la base), desde la carpeta donde están los dos archivos:
+
+1. Recrear la base y cargar el volcado:
+
+   ```powershell
+   docker exec sigma-db dropdb -U sigma_user --if-exists sigma_db
+   docker exec sigma-db createdb -U sigma_user sigma_db
+   docker cp .\sigma.dump sigma-db:/tmp/sigma.dump
+   docker exec sigma-db pg_restore -U sigma_user -d sigma_db --no-owner --exit-on-error /tmp/sigma.dump
+   docker exec sigma-db rm /tmp/sigma.dump
+   ```
+
+2. Vaciar el volumen de fotos y extraer el respaldo:
+
+   ```powershell
+   docker run --rm -v sigma_archivos:/datos -v "${PWD}:/respaldo" alpine:3.22 sh -c "find /datos -mindepth 1 -delete && tar xzf /respaldo/sigma-archivos.tar.gz -C /datos"
+   ```
+
+3. Levantar el backend. Flyway valida el esquema restaurado y aplica las migraciones que falten si el respaldo es de una versión anterior.
 
 ## Testing
 

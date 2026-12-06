@@ -1,0 +1,8 @@
+/* Cumplimiento del plazo al cerrar (HU-09): en «Por validar» y en el detalle de la OT. */
+.plazo-cumplido {
+  color: var(--exito);
+}
+
+.plazo-vencido {
+  color: var(--error);
+}
