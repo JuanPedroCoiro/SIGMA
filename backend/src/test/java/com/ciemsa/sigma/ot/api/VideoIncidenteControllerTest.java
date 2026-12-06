@@ -305,17 +305,20 @@ class VideoIncidenteControllerTest {
         .andExpect(content().bytes(MP4));
   }
 
-  /** La misma regla que las fotos del incidente (AccesoOt#verificarIncidente). */
+  /**
+   * La misma regla que las fotos del incidente (AccesoOt#verificarIncidente): desde #112, un
+   * técnico ve cualquier OT en solo lectura, también el video del incidente.
+   */
   @Test
-  void tecnicoDeOtraCuadrilla_otAsignada_403AlVerDatosYContenido() throws Exception {
+  void tecnicoDeOtraCuadrilla_otAsignada_veElVideo() throws Exception {
     subirElVideo();
     asignarOt(cuadrilla);
 
     mvc.perform(get(VIDEO, incidente.getId()).with(user(tecnicoDeOtraCuadrilla)))
-        .andExpect(status().isForbidden())
-        .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+        .andExpect(status().isOk());
     mvc.perform(get(CONTENIDO, incidente.getId()).with(user(tecnicoDeOtraCuadrilla)))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isOk())
+        .andExpect(content().bytes(MP4));
   }
 
   @Test

@@ -106,12 +106,11 @@ describe('API simulada: video del incidente (#119)', () => {
     base.idSesion = ID_OPERADOR
     await subir(mp4())
 
-    base.idSesion = ID_TECNICO_NORTE
-    expect((await cliente.get(`/incidentes/${ID_INCIDENTE}/video`)).status).toBe(200)
-    base.idSesion = ID_TECNICO_SUR
-    expect((await rechazo(cliente.get(`/incidentes/${ID_INCIDENTE}/video`)))?.status).toBe(403)
-    expect(
-      (await rechazo(cliente.get(`/incidentes/${ID_INCIDENTE}/video/contenido`)))?.status,
-    ).toBe(403)
+    // Desde #112, un técnico ve cualquier OT en solo lectura: también el video de otra cuadrilla
+    for (const tecnico of [ID_TECNICO_NORTE, ID_TECNICO_SUR]) {
+      base.idSesion = tecnico
+      expect((await cliente.get(`/incidentes/${ID_INCIDENTE}/video`)).status).toBe(200)
+      expect((await cliente.get(`/incidentes/${ID_INCIDENTE}/video/contenido`)).status).toBe(200)
+    }
   })
 })
