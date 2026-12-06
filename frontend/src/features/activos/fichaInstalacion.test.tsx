@@ -107,14 +107,14 @@ describe('ficha de la instalación (HU-10)', () => {
     expect(screen.queryByText('OT-0052')).not.toBeInTheDocument()
   })
 
-  it('otsEnCurso_tecnico_soloEnlazaLasDeSuCuadrilla', async () => {
+  it('otsEnCurso_tecnico_enlazaTodas', async () => {
+    // #112: el técnico abre cualquier OT, también las en curso de otra cuadrilla.
     base.idSesion = ID_TECNICO_NORTE
     agregarOrden({ id: 60, numero: 'OT-0060', idCuadrilla: 2 })
     renderizarRuta('/instalaciones/1')
 
     expect(await screen.findByRole('link', { name: 'OT-0001' })).toBeInTheDocument()
-    expect(screen.getByText('OT-0060')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'OT-0060' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'OT-0060' })).toBeInTheDocument()
     expect(within(tarjeta('OT-0060')).getByText('Cuadrilla Sur')).toBeInTheDocument()
   })
 

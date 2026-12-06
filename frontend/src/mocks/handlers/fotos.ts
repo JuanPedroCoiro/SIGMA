@@ -125,7 +125,7 @@ function fotosDe(idIncidente: number) {
 /**
  * Ver las fotos (#85), en el orden del backend: sin sesión, 401; incidente inexistente, 404;
  * después, como AccesoOt.verificarIncidente: Operador y Jefatura, todas; el técnico, las del
- * incidente cuya OT puede ver (terminada o de su cuadrilla) y, sin OT, las de los que entran al
+ * incidente cuya OT puede ver (cualquiera, #112) y, sin OT, las de los que entran al
  * historial de la instalación (HU-10).
  */
 function rechazoVerFotos(idIncidente: number) {
@@ -138,9 +138,7 @@ function rechazoVerFotos(idIncidente: number) {
   if (usuario.rol === 'JEFATURA' || usuario.rol === 'OPERADOR') return null
   if (usuario.rol !== 'TECNICO') return sinPermiso()
   const orden = base.ordenes.find((o) => o.idIncidente === idIncidente)
-  const puede = orden
-    ? puedeVerOrden(usuario, orden)
-    : INCIDENTES_EN_HISTORIAL.includes(incidente.estado)
+  const puede = orden ? puedeVerOrden(usuario) : INCIDENTES_EN_HISTORIAL.includes(incidente.estado)
   return puede ? null : sinPermiso()
 }
 

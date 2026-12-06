@@ -113,6 +113,11 @@ export type OrdenTrabajoDetalle = {
   fotosFaltantes: MomentoFoto[]
   /** Qué cuadrilla tuvo la OT y cuándo (HU-20), del más viejo al más nuevo. */
   tramos: TramoOT[]
+  /**
+   * Si el usuario pasa el control de cuadrilla de las acciones sobre la OT (#112): un técnico, solo
+   * en las de su cuadrilla; Operador y Jefatura, siempre. No dice si el estado lo permite.
+   */
+  puedeOperar: boolean
 }
 
 /** Una observación de la Jefatura al validar (HU-09, CU-5 4a): qué tiene que corregir la cuadrilla. */

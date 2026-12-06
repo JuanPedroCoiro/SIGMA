@@ -114,14 +114,14 @@ describe('historial de la instalación (HU-10)', () => {
     expect(router.state.location.pathname).toBe('/ordenes/4')
   })
 
-  it('tecnicoDeOtraCuadrilla_veElDetalleDeLasTerminadas', async () => {
+  it('tecnicoDeOtraCuadrilla_veElDetalleDeTodas', async () => {
     base.idSesion = ID_TECNICO_SUR
     renderizarRuta('/instalaciones/1')
 
     expect(await screen.findByRole('link', { name: 'OT-0004' })).toBeInTheDocument()
     expect(historial().getByRole('link', { name: 'OT-0005' })).toBeInTheDocument()
-    // La en curso de Norte, en la ficha, sigue sin enlace.
-    expect(screen.queryByRole('link', { name: 'OT-0001' })).not.toBeInTheDocument()
+    // #112: también la en curso de Norte, en la ficha.
+    expect(screen.getByRole('link', { name: 'OT-0001' })).toBeInTheDocument()
   })
 
   it('anularUnaEnCurso_pasaAlHistorialConSuMotivo', async () => {
@@ -253,14 +253,15 @@ describe('historial de la instalación (HU-10)', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('apiSimulada_comoElBackend_403EnCursoDeOtraCuadrillaY404AntesQue403', async () => {
+    it('apiSimulada_comoElBackend_otEnCursoDeOtraCuadrillaVisibleY404', async () => {
       base.idSesion = ID_TECNICO_SUR
       // INC-0001 tiene OT-0001, asignada a Norte y en curso.
       fotosDelIncidente(1, 'en-curso.jpg')
       const idFoto = base.fotos.length
 
-      expect(await statusDe('/incidentes/1/fotos')).toBe(403)
-      expect(await statusDe(`/incidentes/1/fotos/${idFoto}`)).toBe(403)
+      // #112: el técnico ve cualquier OT, y las fotos del incidente siguen a su OT.
+      expect(await statusDe('/incidentes/1/fotos')).toBeNull()
+      expect(await statusDe(`/incidentes/1/fotos/${idFoto}`)).toBeNull()
       expect(await statusDe('/incidentes/999/fotos')).toBe(404)
       expect(await statusDe('/incidentes/999/fotos/1')).toBe(404)
       expect(await statusDe('/incidentes/6/fotos')).toBeNull()

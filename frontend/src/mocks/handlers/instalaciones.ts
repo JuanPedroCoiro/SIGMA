@@ -212,7 +212,7 @@ function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHi
         causa: null,
         fotosIncidente: cantidadFotosIncidente(o.idIncidente),
         fotosCierre: base.fotosCierre.filter((f) => f.idOrdenTrabajo === o.id).length,
-        puedeVerDetalle: puedeVerOrden(usuario, o),
+        puedeVerDetalle: puedeVerOrden(usuario),
       }
     })
   const incidentes: EntradaHistorial[] = base.incidentes
@@ -272,8 +272,8 @@ export const handlersInstalaciones = [
     })
   }),
 
-  // Ficha (HU-10): todos los roles, también las inactivas. Un técnico solo puede abrir las OTs en
-  // curso de su cuadrilla, como AccesoOt.
+  // Ficha (HU-10): todos los roles, también las inactivas. puedeVerDetalle sale de puedeVerOrden,
+  // como AccesoOt.puedeVer (desde #112, el técnico abre cualquier OT).
   http.get('/api/v1/instalaciones/:id/ficha', ({ params }) => {
     const usuario = usuarioEnSesion()
     if (!usuario) return sinSesion()
@@ -287,7 +287,6 @@ export const handlersInstalaciones = [
         `No existe la instalación ${String(params.id)}.`,
       )
     }
-    const puedeVer = (o: OrdenSimulada) => puedeVerOrden(usuario, o)
     const ficha: FichaInstalacion = {
       id: instalacion.id,
       codigo: instalacion.codigo,
@@ -302,7 +301,7 @@ export const handlersInstalaciones = [
       ordenesEnCurso: base.ordenes
         .filter((o) => o.idInstalacion === instalacion.id && EN_CURSO.includes(o.estado))
         .sort(porVencimiento)
-        .map((o) => enCurso(o, puedeVer(o))),
+        .map((o) => enCurso(o, puedeVerOrden(usuario))),
     }
     return HttpResponse.json(ficha)
   }),

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
 import { problema } from '../../mocks/problemas'
 import { servidor } from '../../mocks/servidor'
+import { cliente } from '../../shared/api/cliente'
+import { obtenerProblemDetail } from '../../shared/api/problemDetail'
 import {
   formatearFechaHoraMontevideo,
   formatearFechaMontevideo,
@@ -20,6 +22,7 @@ import { ETIQUETA_ORIGEN, ETIQUETA_PRIORIDAD } from './types'
 const ID_OPERADOR = 3
 const ID_TECNICO_NORTE = 2
 const ID_TECNICO_SUR = 11 // usuario de relleno: técnico activo de la cuadrilla 2
+const ID_ENCARGADO = 4
 
 function orden(id: number) {
   return base.ordenes.find((o) => o.id === id)!
@@ -188,7 +191,8 @@ describe('detalle de OT y pausas (#39)', () => {
     expect(await screen.findByText('Asignada', { selector: 'dd' })).toBeInTheDocument()
   })
 
-  it('tecnicoDeOtraCuadrilla_veElMensajeDeSinPermiso', async () => {
+  it('tecnicoDeOtraCuadrilla_otEnCurso_veElDetalleSinAcciones', async () => {
+    // #112 (invierte el caso de #47): ve el detalle de una OT ajena, pero no la opera.
     base.idSesion = ID_TECNICO_SUR
     expect(base.usuarios.find((u) => u.id === ID_TECNICO_SUR)).toMatchObject({
       rol: 'TECNICO',
@@ -196,7 +200,27 @@ describe('detalle de OT y pausas (#39)', () => {
     })
     renderizarRuta('/ordenes/1')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('no está asignada a tu cuadrilla')
+    expect(await screen.findByRole('heading', { name: 'Orden OT-0001' })).toBeInTheDocument()
+    expect(screen.getByText('Asignada', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pausar' })).not.toBeInTheDocument()
+  })
+
+  it('tecnicoDeOtraCuadrilla_otEnPausa_noPuedeReanudar', async () => {
+    base.idSesion = ID_TECNICO_SUR
+    renderizarRuta('/ordenes/2')
+
+    expect(await screen.findByRole('heading', { name: 'Orden OT-0002' })).toBeInTheDocument()
+    expect(screen.getByText('En pausa', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reanudar' })).not.toBeInTheDocument()
+  })
+
+  it('apiSimulada_encargadoDeStock_403AlVerLaOtYSusFotos', async () => {
+    base.idSesion = ID_ENCARGADO
+    for (const url of ['/ordenes/1', '/ordenes/1/fotos']) {
+      const error = await cliente.get(url).catch((e: unknown) => e)
+      expect(obtenerProblemDetail(error)?.status).toBe(403)
+    }
   })
 
   it('tecnicoDeOtraCuadrilla_otTerminada_veElDetalleSinPausar', async () => {
