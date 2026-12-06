@@ -18,8 +18,9 @@ import java.util.Map;
 /**
  * Detalle de una OT: estado, instalación, cuadrilla, incidente, SLA, pausa en curso, tiempos e
  * historial de pausas con quién pausó y reanudó (#57). {@code cuadrilla} es null si no está
- * asignada; {@code incidente}, si es preventiva; {@code tiempos}, si la OT ya no está abierta;
- * {@code iniciadaEn}, si no empezó; {@code cierre}, si nunca se cerró (HU-07). {@code tramos}: qué
+ * asignada; {@code incidente}, si es preventiva; {@code descripcion} (el trabajo) y {@code
+ * fechaPrevista}, si es correctiva (HU-06); {@code tiempos}, si la OT ya no está abierta; {@code
+ * iniciadaEn}, si no empezó; {@code cierre}, si nunca se cerró (HU-07). {@code tramos}: qué
  * cuadrilla tuvo la OT y cuándo, del más viejo al más nuevo (HU-20). Para validar (HU-09, CU-5):
  * {@code cerradaEnPlazo} se mide con la fecha del cierre técnico (null sin cierre o sin SLA);
  * {@code observacion}, la última de la Jefatura (null si nunca se observó); {@code validadaEn},
@@ -38,6 +39,8 @@ public record OrdenTrabajoDetalle(
     DetalleOt.Instalacion instalacion,
     DetalleOt.Cuadrilla cuadrilla,
     DetalleOt.Incidente incidente,
+    String descripcion,
+    LocalDate fechaPrevista,
     LocalDate fechaEjecucion,
     Instant inicioSla,
     Instant fechaLimite,
@@ -67,6 +70,8 @@ public record OrdenTrabajoDetalle(
         detalle.instalacion(),
         detalle.cuadrilla(),
         detalle.incidente(),
+        ot.getDescripcion(),
+        ot.getFechaPrevista(),
         ot.getFechaEjecucion(),
         ot.getInicioSla(),
         ot.getFechaLimite(),

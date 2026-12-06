@@ -43,7 +43,7 @@ class OrdenTrabajoTest {
 
   @Test
   void preventiva_noTieneSlaNiIncidente() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
 
     assertThat(ot.getTipo()).isEqualTo(TipoOT.PREVENTIVA);
     assertThat(ot.getEstado()).isEqualTo(EstadoOT.PENDIENTE);
@@ -51,6 +51,48 @@ class OrdenTrabajoTest {
     assertThat(ot.getInicioSla()).isNull();
     assertThat(ot.getFechaLimite()).isNull();
     assertThat(ot.estaVencida(INICIO.plusSeconds(3600 * 24 * 365))).isFalse();
+    assertThat(ot.getDescripcion()).isEqualTo("Mantenimiento preventivo");
+    assertThat(ot.getFechaPrevista()).isEqualTo(FECHA);
+    assertThat(ot.getFechaEjecucion()).isNull();
+    assertThat(ot.getIdCuadrilla()).isNull();
+  }
+
+  @Test
+  void preventiva_descripcionConEspacios_laGuardaSinEllos() {
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "  Limpiar el gabinete  ", FECHA, INICIO);
+
+    assertThat(ot.getDescripcion()).isEqualTo("Limpiar el gabinete");
+  }
+
+  @Test
+  void preventiva_sinDescripcion_lanzaReglaNegocio() {
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, "  ", FECHA, INICIO))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @Test
+  void preventiva_descripcionDemasiadoLarga_lanzaReglaNegocio() {
+    String larga = "a".repeat(OrdenTrabajo.LARGO_MAXIMO_DESCRIPCION + 1);
+
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, larga, FECHA, INICIO))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @Test
+  void preventiva_sinFechaPrevista_lanzaNullPointer() {
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, "Revisión", null, INICIO))
+        .isInstanceOf(NullPointerException.class);
+  }
+
+  @Test
+  void liberar_preventiva_conservaLaFechaPrevista() {
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
+    ot.asignar(7L, FECHA.plusDays(2), INICIO);
+
+    ot.liberar(INICIO.plusSeconds(60));
+
+    assertThat(ot.getFechaEjecucion()).isNull();
+    assertThat(ot.getFechaPrevista()).isEqualTo(FECHA);
   }
 
   @Test
@@ -94,7 +136,7 @@ class OrdenTrabajoTest {
 
     assertThat(ot.extraerEventos(USUARIO))
         .containsExactly(
-            new OrdenGenerada(99L, null, USUARIO, INICIO),
+            new OrdenGenerada(99L, TipoOT.CORRECTIVA, null, USUARIO, INICIO),
             new EstadoOrdenCambiado(99L, EstadoOT.PENDIENTE, EstadoOT.ASIGNADA, USUARIO, asignada),
             new OrdenAsignada(99L, null, 7L, null, FECHA, USUARIO, asignada),
             new EstadoOrdenCambiado(
@@ -160,7 +202,7 @@ class OrdenTrabajoTest {
 
   @Test
   void extraerEventos_transicionInvalida_noAgregaEvento() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
     ReflectionTestUtils.setField(ot, "id", 5L);
     ot.extraerEventos(USUARIO);
 
@@ -170,7 +212,7 @@ class OrdenTrabajoTest {
 
   @Test
   void extraerEventos_otSinGuardar_lanzaIllegalState() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
 
     assertThatThrownBy(() -> ot.extraerEventos(USUARIO)).isInstanceOf(IllegalStateException.class);
   }

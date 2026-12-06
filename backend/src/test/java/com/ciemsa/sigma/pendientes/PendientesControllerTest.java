@@ -140,7 +140,9 @@ class PendientesControllerTest {
                 ot.pausar(MotivoPausa.TERCERO, "UTE", operador.getId(), ahora)); // vencía hace 1 h
     sinSla = guardarCorrectiva(Prioridad.MEDIA, 1, false, ot -> {});
     preventiva =
-        ordenTrabajoRepository.save(OrdenTrabajo.preventiva(idInstalacion, LocalDate.now(), ahora));
+        ordenTrabajoRepository.save(
+            OrdenTrabajo.preventiva(
+                idInstalacion, "Mantenimiento preventivo", LocalDate.now(), ahora));
     anulada =
         guardarCorrectiva(
             Prioridad.BAJA, 1, true, ot -> ot.anular("Duplicada", jefatura.getId(), ahora));

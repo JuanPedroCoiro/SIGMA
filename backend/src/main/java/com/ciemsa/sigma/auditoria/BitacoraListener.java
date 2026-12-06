@@ -148,7 +148,7 @@ class BitacoraListener {
         e.idUsuario(),
         e.ocurridoEn(),
         null,
-        valores("idIncidente", e.idIncidente()));
+        valores("tipo", e.tipo(), "idIncidente", e.idIncidente()));
   }
 
   @EventListener
