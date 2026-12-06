@@ -28,10 +28,10 @@ class CuadrillaTest {
   }
 
   @Test
-  void desactivar_sinTecnicosActivos_quedaInactiva() {
+  void desactivar_sinTecnicosNiOtsAbiertas_quedaInactiva() {
     Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
 
-    cuadrilla.desactivar(0);
+    cuadrilla.desactivar(0, 0);
 
     assertThat(cuadrilla.isActiva()).isFalse();
   }
@@ -39,9 +39,19 @@ class CuadrillaTest {
   @Test
   void desactivar_yaInactiva_sigueInactiva() {
     Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
-    cuadrilla.desactivar(0);
+    cuadrilla.desactivar(0, 0);
 
-    cuadrilla.desactivar(0);
+    cuadrilla.desactivar(0, 0);
+
+    assertThat(cuadrilla.isActiva()).isFalse();
+  }
+
+  @Test
+  void desactivar_yaInactivaConOtsAbiertas_noValidaNiCambia() {
+    Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
+    cuadrilla.desactivar(0, 0);
+
+    cuadrilla.desactivar(0, 2);
 
     assertThat(cuadrilla.isActiva()).isFalse();
   }
@@ -50,7 +60,7 @@ class CuadrillaTest {
   void desactivar_conTecnicosActivos_lanzaReglaNegocioConLaCantidadYSigueActiva() {
     Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
 
-    assertThatThrownBy(() -> cuadrilla.desactivar(3))
+    assertThatThrownBy(() -> cuadrilla.desactivar(3, 0))
         .isInstanceOf(ReglaNegocioException.class)
         .hasMessageContaining("tiene 3 técnicos activos")
         .hasMessageContaining("cambialos de cuadrilla");
@@ -61,14 +71,41 @@ class CuadrillaTest {
   void desactivar_conUnTecnicoActivo_usaElSingular() {
     Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
 
-    assertThatThrownBy(() -> cuadrilla.desactivar(1))
+    assertThatThrownBy(() -> cuadrilla.desactivar(1, 0))
         .hasMessageContaining("tiene 1 técnico activo.");
+  }
+
+  @Test
+  void desactivar_conOtsAbiertas_lanzaReglaNegocioConLaCantidadYSigueActiva() {
+    Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
+
+    assertThatThrownBy(() -> cuadrilla.desactivar(0, 3))
+        .isInstanceOf(ReglaNegocioException.class)
+        .hasMessage("La cuadrilla Norte tiene 3 OTs abiertas. Reasignalas o liberalas primero.");
+    assertThat(cuadrilla.isActiva()).isTrue();
+  }
+
+  @Test
+  void desactivar_conUnaOtAbierta_usaElSingular() {
+    Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
+
+    assertThatThrownBy(() -> cuadrilla.desactivar(0, 1))
+        .hasMessage("La cuadrilla Norte tiene 1 OT abierta. Reasignala o liberala primero.");
+  }
+
+  @Test
+  void desactivar_conTecnicosYOtsAbiertas_avisaPrimeroDeLosTecnicos() {
+    Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
+
+    assertThatThrownBy(() -> cuadrilla.desactivar(2, 5))
+        .hasMessageContaining("2 técnicos activos")
+        .hasMessageNotContaining("OTs");
   }
 
   @Test
   void activar_cuadrillaInactiva_quedaActiva() {
     Cuadrilla cuadrilla = Cuadrilla.crear("Norte", "Norte");
-    cuadrilla.desactivar(0);
+    cuadrilla.desactivar(0, 0);
 
     cuadrilla.activar();
 

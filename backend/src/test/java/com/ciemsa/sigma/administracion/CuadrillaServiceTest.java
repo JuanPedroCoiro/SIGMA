@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.ciemsa.sigma.administracion.dto.CuadrillaRequest;
 import com.ciemsa.sigma.administracion.dto.CuadrillaResponse;
+import com.ciemsa.sigma.ot.application.OrdenTrabajoConsultaService;
 import com.ciemsa.sigma.shared.domain.ConflictoException;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
@@ -30,6 +31,7 @@ class CuadrillaServiceTest {
 
   @Mock private CuadrillaRepository cuadrillaRepository;
   @Mock private UsuarioRepository usuarioRepository;
+  @Mock private OrdenTrabajoConsultaService ordenTrabajoConsultaService;
   @Mock private UsuarioActual usuarioActual;
   @Mock private Clock clock;
   @Mock private ApplicationEventPublisher eventos;
@@ -118,6 +120,19 @@ class CuadrillaServiceTest {
         .isInstanceOf(ReglaNegocioException.class)
         .hasMessageContaining("2 técnicos activos");
     assertThat(norte.isActiva()).isTrue();
+  }
+
+  @Test
+  void desactivar_conOtsAbiertas_lanzaReglaNegocioYNoVaALaBitacora() {
+    Cuadrilla norte = Cuadrilla.crear("Norte", "Norte");
+    when(cuadrillaRepository.findById(1L)).thenReturn(Optional.of(norte));
+    when(ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(1L)).thenReturn(2L);
+
+    assertThatThrownBy(() -> cuadrillaService.desactivar(1L))
+        .isInstanceOf(ReglaNegocioException.class)
+        .hasMessage("La cuadrilla Norte tiene 2 OTs abiertas. Reasignalas o liberalas primero.");
+    assertThat(norte.isActiva()).isTrue();
+    verify(eventos, never()).publishEvent(any());
   }
 
   @Test

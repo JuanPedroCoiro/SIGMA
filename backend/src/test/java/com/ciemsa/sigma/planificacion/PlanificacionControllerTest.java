@@ -32,6 +32,7 @@ import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,7 +71,6 @@ class PlanificacionControllerTest {
 
   private static final String PLANIFICACION = "/api/v1/planificacion";
   private static final String HASH = "$2a$10$hashDePrueba";
-  private static final ZoneId MONTEVIDEO = ZoneId.of("America/Montevideo");
 
   @Autowired private WebApplicationContext context;
   @Autowired private JdbcTemplate jdbc;
@@ -81,11 +81,14 @@ class PlanificacionControllerTest {
   @Autowired private OrganismoRepository organismoRepository;
   @Autowired private IncidenteRepository incidenteRepository;
   @Autowired private OrdenTrabajoRepository ordenTrabajoRepository;
+  @Autowired private Clock clock;
+  @Autowired private ZoneId zonaHoraria;
 
   private MockMvc mvc;
   private final List<Long> usuarios = new ArrayList<>();
   private final List<Long> cuadrillas = new ArrayList<>();
   private Instant ahora;
+  private LocalDate hoy;
   private LocalDate lunes;
   private Long mtop;
   private Long idCategoria;
@@ -95,12 +98,15 @@ class PlanificacionControllerTest {
   private UsuarioAutenticado jefatura;
   private UsuarioAutenticado operador;
   private UsuarioAutenticado tecnico;
+  private UsuarioAutenticado encargadoStock;
 
   @BeforeEach
   void setUp() {
     mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-    ahora = Instant.now().truncatedTo(ChronoUnit.MICROS);
-    lunes = LocalDate.now(MONTEVIDEO).plusWeeks(10).with(DayOfWeek.MONDAY);
+    ahora = Instant.now(clock).truncatedTo(ChronoUnit.MICROS);
+    // El mismo «hoy» que calcula el servicio (Clock y zona de TiempoConfig).
+    hoy = LocalDate.ofInstant(ahora, zonaHoraria);
+    lunes = hoy.plusWeeks(10).with(DayOfWeek.MONDAY);
     norte = guardarCuadrilla("Cuadrilla Planificación Norte");
     sur = guardarCuadrilla("Cuadrilla Planificación Sur");
     jefatura =
@@ -108,6 +114,8 @@ class PlanificacionControllerTest {
     operador =
         enSesion(guardarUsuario("Operador", "operador.planif@ciemsa.com", Rol.OPERADOR, null));
     tecnico = enSesion(guardarUsuario("Técnico", "tecnico.planif@ciemsa.com", Rol.TECNICO, norte));
+    encargadoStock =
+        enSesion(guardarUsuario("Encargado", "stock.planif@ciemsa.com", Rol.ENCARGADO_STOCK, null));
     mtop = organismoRepository.findByNombre("MTOP").orElseThrow().getId();
     idCategoria =
         jdbc.queryForObject(
@@ -180,7 +188,8 @@ class PlanificacionControllerTest {
   @Test
   void fueraDeLaSemanaOTerminadas_noAparecen() throws Exception {
     guardarCorrectiva(o -> o.asignar(norte.getId(), lunes.plusDays(7), ahora)); // semana siguiente
-    guardarCorrectiva(o -> o.asignar(norte.getId(), lunes.minusDays(1), ahora)); // anterior
+    // Anterior a la semana pero posterior a hoy: tampoco es atrasada.
+    guardarCorrectiva(o -> o.asignar(norte.getId(), lunes.minusDays(1), ahora));
     guardarCorrectiva(
         o -> {
           o.asignar(norte.getId(), lunes, ahora);
@@ -193,7 +202,72 @@ class PlanificacionControllerTest {
 
     semana(jefatura, lunes)
         .andExpect(status().isOk())
+        .andExpect(jsonPath(dias(norte) + ".ordenes[*]", empty()))
+        .andExpect(jsonPath(atrasadas(norte), contains(empty())));
+  }
+
+  // --- Atrasadas (#161) ---
+
+  @Test
+  void atrasadas_aparecenEnSuCuadrillaPorFechaYNoEnLosDias() throws Exception {
+    OrdenTrabajo ayer =
+        guardarCorrectiva(
+            o -> {
+              o.asignar(norte.getId(), hoy.minusDays(1), ahora);
+              o.pausar(MotivoPausa.CLIMA, null, jefatura.getId(), ahora);
+            });
+    OrdenTrabajo haceTres =
+        guardarCorrectiva(o -> o.asignar(norte.getId(), hoy.minusDays(3), ahora));
+
+    semana(jefatura, lunes)
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath(
+                atrasadas(norte) + "[*].numero", contains(haceTres.getNumero(), ayer.getNumero())))
+        .andExpect(
+            jsonPath(
+                atrasadas(norte) + "[*].fechaEjecucion",
+                contains(hoy.minusDays(3).toString(), hoy.minusDays(1).toString())))
+        .andExpect(jsonPath(atrasadas(norte) + "[*].estado", contains("ASIGNADA", "EN_PAUSA")))
+        .andExpect(jsonPath(dias(norte) + ".ordenes[*]", empty()))
+        .andExpect(jsonPath(atrasadas(sur), contains(empty())));
+  }
+
+  @Test
+  void semanaFutura_otDeManana_noApareceNiEnAtrasadasNiEnLosDias() throws Exception {
+    guardarCorrectiva(o -> o.asignar(norte.getId(), hoy.plusDays(1), ahora));
+
+    semana(jefatura, lunes)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(atrasadas(norte), contains(empty())))
         .andExpect(jsonPath(dias(norte) + ".ordenes[*]", empty()));
+  }
+
+  @Test
+  void semanaPasada_atrasadasVacia() throws Exception {
+    LocalDate lunesPasado = hoy.minusWeeks(2).with(DayOfWeek.MONDAY);
+    guardarCorrectiva(o -> o.asignar(norte.getId(), lunesPasado.minusDays(3), ahora));
+
+    semana(jefatura, lunesPasado)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(atrasadas(norte), contains(empty())));
+  }
+
+  @Test
+  void cerradaConFechaVieja_noApareceEnAtrasadas() throws Exception {
+    guardarCorrectiva(
+        o -> {
+          o.asignar(norte.getId(), hoy.minusDays(2), ahora);
+          o.iniciar(ahora);
+          o.cerrarTecnicamente(
+              new CierreTecnico("Lámpara quemada", "Cambio de lámpara", null),
+              UUID.randomUUID(),
+              ahora);
+        });
+
+    semana(jefatura, lunes)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(atrasadas(norte), contains(empty())));
   }
 
   @Test
@@ -220,7 +294,7 @@ class PlanificacionControllerTest {
   @Test
   void cuadrillaInactiva_noApareceYLasActivasTraenSusTecnicos() throws Exception {
     Cuadrilla inactiva = guardarCuadrilla("Cuadrilla Planificación Inactiva");
-    inactiva.desactivar(0);
+    inactiva.desactivar(0, 0);
     cuadrillaRepository.save(inactiva);
 
     semana(jefatura, lunes)
@@ -278,6 +352,7 @@ class PlanificacionControllerTest {
     for (int i = 0; i < 3; i++) {
       Cuadrilla otra = guardarCuadrilla("Cuadrilla Planificación Extra " + i);
       guardarCorrectiva(o -> o.asignar(otra.getId(), lunes.plusDays(1), ahora));
+      guardarCorrectiva(o -> o.asignar(otra.getId(), hoy.minusDays(1), ahora)); // atrasada
       guardarPreventiva(lunes, o -> o.asignar(sur.getId(), lunes.plusDays(2), ahora));
       guardarPreventiva(lunes, o -> {});
     }
@@ -297,8 +372,14 @@ class PlanificacionControllerTest {
   }
 
   @Test
-  void operadorYTecnico_403() throws Exception {
-    for (UsuarioAutenticado quien : List.of(operador, tecnico)) {
+  void sinSesion_401() throws Exception {
+    mvc.perform(get(PLANIFICACION).param("desde", lunes.toString()))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void operadorTecnicoYEncargadoDeStock_403() throws Exception {
+    for (UsuarioAutenticado quien : List.of(operador, tecnico, encargadoStock)) {
       semana(quien, lunes).andExpect(status().isForbidden());
     }
   }
@@ -324,6 +405,11 @@ class PlanificacionControllerTest {
 
   private static String cuadrilla(Cuadrilla c) {
     return "$.cuadrillas[?(@.id == %d)]".formatted(c.getId());
+  }
+
+  /** La lista de atrasadas de la cuadrilla (envuelta en otra lista por el filtro). */
+  private static String atrasadas(Cuadrilla c) {
+    return cuadrilla(c) + ".atrasadas";
   }
 
   private static String dias(Cuadrilla c) {
