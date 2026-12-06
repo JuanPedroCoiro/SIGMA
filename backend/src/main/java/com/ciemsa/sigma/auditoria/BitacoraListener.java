@@ -18,6 +18,7 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.REANUDACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REASIGNACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REGISTRO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.RESTABLECIMIENTO_CONTRASENA;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.VIDEO_AGREGADO;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.CUADRILLA;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.INCIDENTE;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.ORDEN_TRABAJO;
@@ -45,6 +46,7 @@ import com.ciemsa.sigma.ot.domain.OrdenLiberada;
 import com.ciemsa.sigma.ot.domain.OrdenObservada;
 import com.ciemsa.sigma.ot.domain.OrdenPausada;
 import com.ciemsa.sigma.ot.domain.OrdenReanudada;
+import com.ciemsa.sigma.ot.domain.VideoIncidenteAgregado;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -120,6 +122,19 @@ class BitacoraListener {
         e.ocurridoEn(),
         null,
         valores("cantidad", e.idsAdjunto().size(), "idsAdjunto", e.idsAdjunto()));
+  }
+
+  /** El video del incidente (#119), como las fotos: solo su id, no el nombre del archivo. */
+  @EventListener
+  public void on(VideoIncidenteAgregado e) {
+    auditoria.registrar(
+        INCIDENTE,
+        e.idIncidente(),
+        VIDEO_AGREGADO,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("idVideo", e.idVideo()));
   }
 
   // --- Órdenes de trabajo ---
