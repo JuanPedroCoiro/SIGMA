@@ -4,6 +4,8 @@ import type {
   DatosAsignacion,
   DatosCierre,
   DatosPausa,
+  DatosValidacion,
+  DatosVerificacion,
   FotoCierre,
   MomentoFoto,
   OrdenTrabajoDetalle,
@@ -43,11 +45,21 @@ export async function anularOrden(id: number, motivo: string): Promise<OrdenTrab
  */
 export async function validarOrden(
   id: number,
-  aceptarSinFotos: boolean,
+  datos: DatosValidacion,
 ): Promise<OrdenTrabajoDetalle> {
-  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/validar`, {
-    aceptarSinFotos,
-  })
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/validar`, datos)
+  return res.data
+}
+
+/**
+ * HU-09 (CU-5 3b), Operador o Jefatura: si el cruce volvió a comunicar. «No comunica» devuelve la
+ * OT a Asignada, a la misma cuadrilla.
+ */
+export async function verificarOrden(
+  id: number,
+  datos: DatosVerificacion,
+): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/verificacion`, datos)
   return res.data
 }
 

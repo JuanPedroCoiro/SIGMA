@@ -7,6 +7,7 @@ import {
 } from '../../../shared/lib/fechas'
 import { AccionesPausa } from '../components/AccionesPausa'
 import { AccionesValidacion } from '../components/AccionesValidacion'
+import { AccionesVerificacion } from '../components/AccionesVerificacion'
 import { PlazoCierre } from '../components/PlazoCierre'
 import { FotosDelIncidente } from '../components/FotosIncidente'
 import { VideoDelIncidente } from '../components/VideoIncidente'
@@ -18,6 +19,7 @@ import {
   ETIQUETA_MOTIVO,
   ETIQUETA_ORIGEN,
   ETIQUETA_PRIORIDAD,
+  ETIQUETA_RESULTADO_VERIFICACION,
   MOTIVO_QUE_REINICIA_SLA,
   MOTIVOS_PAUSA,
   type EstadoOT,
@@ -245,10 +247,12 @@ function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
             valor={`${orden.observacion.motivo} (${formatearFechaHoraMontevideo(orden.observacion.observadaEn)})`}
           />
         )}
+        {vigente && <Fila termino="Verificación remota" valor={textoVerificacion(orden)} />}
         {orden.validadaEn && (
           <Fila termino="Validada" valor={formatearFechaHoraMontevideo(orden.validadaEn)} />
         )}
       </dl>
+      <AccionesVerificacion orden={orden} />
       <AccionesValidacion orden={orden} />
     </section>
   )
@@ -271,6 +275,21 @@ function Incidente({ incidente }: { incidente: IncidenteDeOT }) {
       <VideoDelIncidente idIncidente={incidente.id} />
     </section>
   )
+}
+
+/**
+ * La verificación remota del último cierre (HU-09, CU-5 3b): el resultado con su fecha y
+ * comentario, o por qué se validó sin ella.
+ */
+function textoVerificacion(orden: OrdenTrabajoDetalle) {
+  const verificacion = orden.verificacion
+  if (verificacion) {
+    const texto = `${ETIQUETA_RESULTADO_VERIFICACION[verificacion.resultado]} (${formatearFechaHoraMontevideo(verificacion.verificadaEn)})`
+    return verificacion.comentario ? `${texto}: ${verificacion.comentario}` : texto
+  }
+  return orden.motivoSinVerificacion
+    ? `Sin verificar. Se validó igual: ${orden.motivoSinVerificacion}`
+    : 'Sin verificar'
 }
 
 function Fila({ termino, valor }: { termino: string; valor: string }) {

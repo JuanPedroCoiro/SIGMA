@@ -21,7 +21,7 @@ import {
 import './AccionesPausa.css'
 
 type Props = {
-  orden: Pick<OrdenTrabajoDetalle, 'id' | 'numero' | 'estado' | 'fotosFaltantes'>
+  orden: Pick<OrdenTrabajoDetalle, 'id' | 'numero' | 'estado' | 'fotosFaltantes' | 'verificacion'>
 }
 
 /** «la foto Antes y la foto Después». */
@@ -32,8 +32,9 @@ function textoFaltantes(momentos: readonly MomentoFoto[]) {
 /**
  * «Validar» y «Observar» (HU-09, CU-5): solo la Jefatura y con la OT cerrada técnicamente; si no,
  * no muestra nada. Validar pide confirmación (es irreversible); si al cierre le falta la foto Antes
- * o la Después, la confirmación lo advierte (3a) y se valida igual. Observar pide el motivo, que la
- * cuadrilla ve en «Mis OTs» (4a).
+ * o la Después, la confirmación lo advierte (3a) y se valida igual. Si el Operador no verificó que
+ * el cruce comunica, la confirmación pide por qué se valida igual (3b). Observar pide el motivo,
+ * que la cuadrilla ve en «Mis OTs» (4a).
  */
 export function AccionesValidacion({ orden }: Props) {
   const sesion = useSesion()
@@ -41,6 +42,10 @@ export function AccionesValidacion({ orden }: Props) {
   const [confirmando, setConfirmando] = useState(false)
   // Lo que faltaba según el servidor, si respondió 409 (por ejemplo, si el detalle estaba viejo).
   const [faltantesDelServidor, setFaltantesDelServidor] = useState<MomentoFoto[] | null>(null)
+  // El servidor dijo que falta la verificación (3b), aunque el detalle la mostraba.
+  const [sinVerificacionDelServidor, setSinVerificacionDelServidor] = useState(false)
+  const [motivoSinVerificacion, setMotivoSinVerificacion] = useState('')
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null)
   const [observando, setObservando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,21 +53,44 @@ export function AccionesValidacion({ orden }: Props) {
   if (!esJefatura || orden.estado !== 'CERRADA_TECNICA') return null
 
   const faltantes = faltantesDelServidor ?? orden.fotosFaltantes
+  const verificada = orden.verificacion?.resultado === 'COMUNICA'
+  const pideMotivo = !verificada || sinVerificacionDelServidor
+
+  function cerrarConfirmacion() {
+    setConfirmando(false)
+    setFaltantesDelServidor(null)
+    setSinVerificacionDelServidor(false)
+    setMotivoSinVerificacion('')
+    setErrorMotivo(null)
+  }
 
   async function confirmarValidacion() {
     setError(null)
+    const motivo = motivoSinVerificacion.trim()
+    if (pideMotivo && !motivo) {
+      setErrorMotivo('Indicá por qué validás sin la verificación remota.')
+      return
+    }
+    setErrorMotivo(null)
     try {
-      // Si ya se le mostró la advertencia, la confirmación vale como «validar igual» (3a).
-      await validar.mutateAsync(faltantes.length > 0)
-      setConfirmando(false)
-      setFaltantesDelServidor(null)
+      // Si ya se le mostró la advertencia, la confirmación vale como «validar igual» (3a y 3b).
+      await validar.mutateAsync({
+        aceptarSinFotos: faltantes.length > 0,
+        motivoSinVerificacion: pideMotivo ? motivo : undefined,
+      })
+      cerrarConfirmacion()
     } catch (e) {
       const problema = obtenerProblemDetail(e)
-      if (tipoProblema(problema) === TIPOS_PROBLEMA.fotosFaltantes) {
+      const tipo = tipoProblema(problema)
+      if (tipo === TIPOS_PROBLEMA.fotosFaltantes) {
         setFaltantesDelServidor((problema?.momentosFaltantes as MomentoFoto[] | undefined) ?? [])
         return
       }
-      setConfirmando(false)
+      if (tipo === TIPOS_PROBLEMA.verificacionFaltante) {
+        setSinVerificacionDelServidor(true)
+        return
+      }
+      cerrarConfirmacion()
       setError(problema?.detail ?? 'No se pudo validar la OT. Volvé a intentar.')
     }
   }
@@ -77,6 +105,11 @@ export function AccionesValidacion({ orden }: Props) {
       {orden.fotosFaltantes.length > 0 && (
         <p className="alerta alerta-aviso" role="status">
           Al cierre le falta {textoFaltantes(orden.fotosFaltantes)}.
+        </p>
+      )}
+      {!verificada && (
+        <p className="alerta alerta-aviso" role="status">
+          Nadie verificó todavía que el cruce comunique.
         </p>
       )}
       <div className="modal-acciones">
@@ -97,10 +130,7 @@ export function AccionesValidacion({ orden }: Props) {
           titulo={`Validar ${orden.numero}`}
           textoConfirmar={faltantes.length > 0 ? 'Validar sin esas fotos' : 'Confirmar validación'}
           onConfirmar={confirmarValidacion}
-          onCancelar={() => {
-            setConfirmando(false)
-            setFaltantesDelServidor(null)
-          }}
+          onCancelar={cerrarConfirmacion}
           procesando={validar.isPending}
         >
           {faltantes.length > 0 && (
@@ -108,6 +138,28 @@ export function AccionesValidacion({ orden }: Props) {
               Al cierre le falta {textoFaltantes(faltantes)}. Si validás igual, la OT queda en el
               historial de la instalación sin esas fotos.
             </p>
+          )}
+          {pideMotivo && (
+            <div className="campo">
+              <label htmlFor="motivo-sin-verificacion">
+                Nadie verificó que el cruce comunique. Indicá por qué validás igual
+              </label>
+              <textarea
+                id="motivo-sin-verificacion"
+                rows={3}
+                maxLength={LARGO_MAXIMO_OBSERVACION}
+                aria-required
+                aria-invalid={errorMotivo ? true : undefined}
+                aria-describedby={errorMotivo ? 'motivo-sin-verificacion-error' : undefined}
+                value={motivoSinVerificacion}
+                onChange={(e) => setMotivoSinVerificacion(e.target.value)}
+              />
+              {errorMotivo && (
+                <span id="motivo-sin-verificacion-error" className="campo-error">
+                  {errorMotivo}
+                </span>
+              )}
+            </div>
           )}
           <p>La OT queda validada y pasa al historial de la instalación. No se puede deshacer.</p>
         </DialogoConfirmacion>

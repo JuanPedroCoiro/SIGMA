@@ -145,7 +145,7 @@ class DesactivarCuadrillaTest {
     guardarOt(
         ot -> {
           cerrar(ot);
-          ot.validar(ahora);
+          ot.validar("Sin enlace", ahora);
         });
 
     desactivar().andExpect(status().isNoContent());

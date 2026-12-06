@@ -30,6 +30,15 @@ function fotoDelCierre(momento: MomentoFoto, subidaEn = orden(4).cierre!.cerrada
   return foto
 }
 
+/** El Operador ya verificó que el cruce comunica (3b): validar no pide el motivo. */
+function verificadaComunica() {
+  orden(4).verificacion = {
+    resultado: 'COMUNICA',
+    comentario: null,
+    verificadaEn: orden(4).cierre!.cerradaEn,
+  }
+}
+
 async function abrirValidacion() {
   fireEvent.click(await screen.findByRole('button', { name: 'Validar' }))
   return screen.findByRole('dialog', { name: 'Validar OT-0004' })
@@ -99,6 +108,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_conLasFotos_pideConfirmarYQuedaValidada', async () => {
+    verificadaComunica()
     fotoDelCierre('ANTES')
     fotoDelCierre('DESPUES')
     renderizarRuta('/ordenes/4')
@@ -113,6 +123,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_sinFotos_advierteYValidaIgual', async () => {
+    verificadaComunica()
     renderizarRuta('/ordenes/4')
 
     const dialogo = await abrirValidacion()
@@ -125,6 +136,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_elServidorAvisaQueFaltaUnaFoto_advierteYConfirma', async () => {
+    verificadaComunica()
     fotoDelCierre('ANTES')
     const despues = fotoDelCierre('DESPUES')
     renderizarRuta('/ordenes/4')

@@ -21,12 +21,15 @@ import {
   reanudarOrden,
   tomarOrden,
   validarOrden,
+  verificarOrden,
 } from '../api/ordenesApi'
 import type { FotoParaCierre } from '../fotosCierre'
 import type {
   DatosAsignacion,
   DatosCierre,
   DatosPausa,
+  DatosValidacion,
+  DatosVerificacion,
   EstadoOT,
   OrdenTrabajoDetalle,
 } from '../types'
@@ -95,7 +98,7 @@ export function useValidarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
-    mutationFn: (aceptarSinFotos: boolean) => validarOrden(id, aceptarSinFotos),
+    mutationFn: (datos: DatosValidacion) => validarOrden(id, datos),
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),
@@ -114,6 +117,23 @@ export function useObservarOrden(id: number) {
   const actualizar = useActualizarOrden(id)
   return useMutation({
     mutationFn: (motivo: string) => observarOrden(id, motivo),
+    onSuccess: (orden) =>
+      Promise.all([
+        actualizar(orden),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+      ]),
+  })
+}
+
+/**
+ * HU-09 (CU-5 3b): la verificación remota. Con «no comunica» la OT vuelve a la cuadrilla y está
+ * abierta otra vez, como al observar: también cambia el resumen del inicio.
+ */
+export function useVerificarOrden(id: number) {
+  const queryClient = useQueryClient()
+  const actualizar = useActualizarOrden(id)
+  return useMutation({
+    mutationFn: (datos: DatosVerificacion) => verificarOrden(id, datos),
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),
