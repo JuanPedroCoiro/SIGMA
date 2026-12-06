@@ -303,6 +303,7 @@ class MapaInstalacionesControllerTest {
     mapa(operador)
         .andExpect(jsonPath(campo("TEST-MAPA-DATOS", "id"), contains(id.intValue())))
         .andExpect(jsonPath(campo("TEST-MAPA-DATOS", "nombre"), contains("Cruce TEST-MAPA-DATOS")))
+        .andExpect(jsonPath(campo("TEST-MAPA-DATOS", "rutaZona"), contains("Ruta 1")))
         .andExpect(jsonPath(campo("TEST-MAPA-DATOS", "latitud"), contains(-34.78)))
         .andExpect(jsonPath(campo("TEST-MAPA-DATOS", "longitud"), contains(-56.25)));
   }

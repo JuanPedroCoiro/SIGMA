@@ -66,6 +66,7 @@ public class MapaInstalacionesService {
         fila.id(),
         fila.codigo(),
         fila.nombre(),
+        fila.rutaZona(),
         fila.latitud(),
         fila.longitud(),
         ColorMapa.de(fila.vencidas(), fila.enPlazo(), fila.enEspera()),

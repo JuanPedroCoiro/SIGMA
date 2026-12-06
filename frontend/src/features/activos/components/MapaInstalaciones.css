@@ -1,3 +1,13 @@
+/* Colores de estado (HU-11, RF-3), también para la leyenda de la pantalla del mapa. Saturados y
+   con borde claro, para leerse sobre el plano y sobre la foto satelital. */
+.mapa-instalaciones,
+.mapa-pagina {
+  --mapa-rojo: #dc2626;
+  --mapa-amarillo: #eab308;
+  --mapa-gris: #6b7280;
+  --mapa-verde: #16a34a;
+}
+
 .mapa-instalaciones {
   height: 16rem;
   /* Los panes de Leaflet usan z-index altos: así no tapan la navegación fija. */
@@ -27,6 +37,33 @@
   fill-opacity: 1;
 }
 
+/* Con estado: el relleno es el color y el borde, claro, lo separa de las teselas. Más específico
+   que la elegida, para que al tocarla no pierda su color: solo engrosa el borde. */
+.mapa-instalaciones .mapa-marcador.mapa-marcador-rojo {
+  fill: var(--mapa-rojo);
+  fill-opacity: 1;
+}
+
+.mapa-instalaciones .mapa-marcador.mapa-marcador-amarillo {
+  fill: var(--mapa-amarillo);
+  fill-opacity: 1;
+}
+
+.mapa-instalaciones .mapa-marcador.mapa-marcador-gris {
+  fill: var(--mapa-gris);
+  fill-opacity: 1;
+}
+
+.mapa-instalaciones .mapa-marcador.mapa-marcador-verde {
+  fill: var(--mapa-verde);
+  fill-opacity: 1;
+}
+
+.mapa-instalaciones .mapa-marcador.mapa-marcador-elegido {
+  stroke: var(--texto-fuerte);
+  stroke-width: 4;
+}
+
 .mapa-instalaciones .leaflet-control-attribution,
 .mapa-instalaciones .leaflet-bar a {
   color: var(--texto);
@@ -47,6 +84,15 @@
 }
 
 @media (prefers-color-scheme: dark) {
+  /* Un poco más claros sobre el plano invertido y el fondo oscuro. */
+  .mapa-instalaciones,
+  .mapa-pagina {
+    --mapa-rojo: #f87171;
+    --mapa-amarillo: #facc15;
+    --mapa-gris: #9ca3af;
+    --mapa-verde: #4ade80;
+  }
+
   /* Las teselas de OSM son claras: se invierten para no dejar un bloque blanco. La foto
      satelital no se invierte (#48). */
   .mapa-instalaciones.mapa-capa-plano .leaflet-tile-pane {
