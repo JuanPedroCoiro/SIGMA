@@ -59,6 +59,26 @@ type EstadoRegistro = {
   errorVideo: string | null
 }
 
+/**
+ * Desde el mapa (HU-11) se llega con la instalación ya elegida. Viaja en el estado del historial,
+ * como el resultado: al recargar la página se pierde y hay que elegirla de nuevo.
+ */
+type EstadoDesdeMapa = { instalacion: Instalacion }
+
+function esObjeto(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null
+}
+
+function esEstadoRegistro(estado: unknown): estado is EstadoRegistro {
+  return esObjeto(estado) && esObjeto(estado.resultado)
+}
+
+function esEstadoDesdeMapa(estado: unknown): estado is EstadoDesdeMapa {
+  return (
+    esObjeto(estado) && esObjeto(estado.instalacion) && typeof estado.instalacion.id === 'number'
+  )
+}
+
 /** Lo que no se pudo subir al registrar, para reintentarlo. */
 type SinSubir = { fotos: File[]; video: File | null }
 
@@ -71,7 +91,7 @@ type SinSubir = { fotos: File[]; video: File | null }
 export function RegistrarIncidentePage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const estado = location.state as EstadoRegistro | null
+  const estado = esEstadoRegistro(location.state) ? location.state : null
   // Los archivos no viajan en el historial: si falló la subida, quedan acá para reintentarla.
   const [fotosSinSubir, setFotosSinSubir] = useState<File[]>([])
   const [videoSinSubir, setVideoSinSubir] = useState<File | null>(null)
@@ -83,7 +103,7 @@ export function RegistrarIncidentePage() {
   return (
     <section className="registrar-incidente">
       <h1>Registrar incidente</h1>
-      {estado?.resultado ? (
+      {estado ? (
         <ResultadoRegistro
           estado={estado}
           fotosSinSubir={fotosSinSubir}
@@ -237,6 +257,12 @@ function AsistenteIncidente({
   onRegistrado: (estado: EstadoRegistro, sinSubir: SinSubir) => void
 }) {
   const [parametros, setParametros] = useSearchParams()
+  const location = useLocation()
+  // Se lee una sola vez: al pasar de paso cambia la URL y el estado del historial se pierde, pero
+  // la elegida ya quedó en el formulario.
+  const [desdeMapa] = useState(() =>
+    esEstadoDesdeMapa(location.state) ? location.state.instalacion : null,
+  )
   const registrar = useRegistrarIncidente()
   const subirFotos = useSubirFotosIncidente()
   const subirVideo = useSubirVideoIncidente()
@@ -258,7 +284,7 @@ function AsistenteIncidente({
   const esquema = useMemo(() => crearEsquemaIncidente(catalogo), [catalogo])
   const formulario = useForm<CamposIncidente, unknown, ValoresIncidente>({
     resolver: zodResolver(esquema),
-    defaultValues: VALORES_INICIALES,
+    defaultValues: { ...VALORES_INICIALES, idInstalacion: desdeMapa?.id ?? null },
   })
   const {
     handleSubmit,
@@ -270,7 +296,7 @@ function AsistenteIncidente({
     formState: { isSubmitting },
   } = formulario
 
-  const [instalacion, setInstalacion] = useState<Instalacion | null>(null)
+  const [instalacion, setInstalacion] = useState<Instalacion | null>(desdeMapa)
   /** El paso más avanzado al que se llegó con los anteriores válidos. */
   const [pasoMaximo, setPasoMaximo] = useState<NumeroPaso>(1)
   /** Si se vino desde el resumen con «Editar»: el botón principal vuelve al resumen. */

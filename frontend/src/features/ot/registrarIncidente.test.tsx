@@ -274,6 +274,49 @@ describe('registrar incidente (#40, en pasos #69)', () => {
     expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
   })
 
+  it('desdeElMapa_arrancaConLaInstalacionElegidaYLaMantieneEntrePasos', async () => {
+    // Como llega desde la ficha flotante del mapa (HU-11): la instalación en el estado.
+    const { router } = renderizarRuta('/')
+    const instalacion = base.instalaciones[0]
+    await act(() =>
+      router.navigate('/incidentes/nuevo', {
+        state: {
+          instalacion: {
+            id: instalacion.id,
+            codigo: instalacion.codigo,
+            nombre: instalacion.nombre,
+            rutaZona: instalacion.rutaZona,
+            latitud: instalacion.latitud,
+            longitud: instalacion.longitud,
+          },
+        },
+      }),
+    )
+
+    await enPaso('Dónde')
+    expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Detección en el monitoreo'))
+    pulsar('Siguiente')
+    await enPaso('Qué pasó')
+
+    pulsar('Anterior')
+    await enPaso('Dónde')
+    expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
+
+    pulsar('Siguiente')
+    await completarQuePaso()
+    await irAlResumen()
+    expect(filaDelResumen('Instalación')).toHaveTextContent(INST_001)
+  })
+
+  it('estadoDelHistorialAjeno_noRompeElRegistro', async () => {
+    const { router } = renderizarRuta('/')
+    await act(() => router.navigate('/incidentes/nuevo', { state: { mensaje: 'otra cosa' } }))
+
+    await enPaso('Dónde')
+    expect(await screen.findByLabelText('Instalación')).toHaveValue('')
+  })
+
   it('pasoSinCompletarLosAnteriores_vuelveAlPrimero', async () => {
     const { router } = renderizarRuta('/incidentes/nuevo?paso=3')
 
