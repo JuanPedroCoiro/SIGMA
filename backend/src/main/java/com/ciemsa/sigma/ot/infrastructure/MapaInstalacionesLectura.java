@@ -50,7 +50,8 @@ public class MapaInstalacionesLectura {
           FROM incidente i
           WHERE i.estado = :incidenteEnEspera
       )
-      SELECT inst.id_instalacion, inst.codigo, inst.nombre, inst.latitud, inst.longitud,
+      SELECT inst.id_instalacion, inst.codigo, inst.nombre, inst.ruta_zona, inst.latitud,
+             inst.longitud,
              count(f.situacion) AS fallas_abiertas,
              count(*) FILTER (WHERE f.situacion = 'VENCIDA') AS vencidas,
              count(*) FILTER (WHERE f.situacion = 'EN_PLAZO') AS en_plazo,
@@ -92,6 +93,7 @@ public class MapaInstalacionesLectura {
         ((Number) t.get("id_instalacion")).longValue(),
         (String) t.get("codigo"),
         (String) t.get("nombre"),
+        (String) t.get("ruta_zona"),
         (BigDecimal) t.get("latitud"),
         (BigDecimal) t.get("longitud"),
         cantidad(t, "fallas_abiertas"),
