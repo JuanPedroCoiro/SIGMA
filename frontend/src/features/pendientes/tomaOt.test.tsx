@@ -1,8 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
+import { servidor } from '../../mocks/servidor'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
+import { cortarLaRed, volverLaRed } from '../../test/sinConexion'
 
 // Datos de la API simulada (src/mocks/datos.ts): el Técnico de Prueba es de Cuadrilla Norte.
 // - OT-0001: asignada a Norte para hoy (su tramo está abierto desde que se creó).
@@ -81,6 +84,63 @@ describe('tomar una OT pendiente (HU-20, CU-2 1a)', () => {
     expect(orden(3).idCuadrilla).toBe(2)
   })
 
+  it('navegadorSinConexion_avisaYOfreceReintentar', async () => {
+    renderizarRuta('/mis-ots')
+    const boton = await screen.findByRole('button', { name: 'Tomar OT-0003' })
+    cortarLaRed('/api/v1/ordenes/:id/tomar')
+
+    fireEvent.click(boton)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No hay conexión. Cuando tengas señal, tocá «Reintentar».',
+    )
+    const reintentar = screen.getByRole('button', { name: 'Reintentar tomar OT-0003' })
+    expect(reintentar).toHaveTextContent('Reintentar')
+    expect(orden(3).estado).toBe('PENDIENTE')
+
+    volverLaRed()
+    fireEvent.click(reintentar)
+
+    expect(
+      await screen.findByText(
+        'Tomaste OT-0003: quedó asignada a tu cuadrilla para hoy y ya está en tus OTs.',
+      ),
+    ).toBeVisible()
+    expect(orden(3)).toMatchObject({ estado: 'ASIGNADA', idCuadrilla: 1 })
+  })
+
+  it('respuestaPerdida_elReintentoLoTomaComoExito', async () => {
+    // El primer pedido tomó la OT, pero la respuesta no llegó: el reintento recibe 400 ASIGNADA.
+    let intentos = 0
+    servidor.use(
+      http.post('/api/v1/ordenes/:id/tomar', () => {
+        intentos++
+        if (intentos > 1) return
+        Object.assign(orden(3), {
+          estado: 'ASIGNADA',
+          idCuadrilla: 1,
+          fechaEjecucion: hoyEnMontevideo(),
+        })
+        return HttpResponse.error()
+      }),
+    )
+    renderizarRuta('/mis-ots')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tomar OT-0003' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar tomar OT-0003' }))
+
+    expect(
+      await screen.findByText(
+        'Tomaste OT-0003: quedó asignada a tu cuadrilla para hoy y ya está en tus OTs.',
+      ),
+    ).toBeVisible()
+    expect(intentos).toBe(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      await within(await bandeja()).findByRole('listitem', { name: 'OT-0003' }),
+    ).toBeInTheDocument()
+  })
+
   it('sinCuadrilla_noPuedeTomar', async () => {
     base.usuarios.find((u) => u.id === ID_TECNICO_NORTE)!.idCuadrilla = null
     renderizarRuta('/mis-ots')
@@ -130,6 +190,23 @@ describe('liberar una OT (HU-20)', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(orden(1).estado).toBe('EN_PROCESO')
+  })
+
+  it('navegadorSinConexion_avisaQueVuelvaATocarLiberar', async () => {
+    renderizarRuta('/mis-ots/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar OT-0001' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Liberar OT-0001' })
+    cortarLaRed('/api/v1/ordenes/:id/liberar')
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Liberar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No hay conexión. Volvé a tocar «Liberar OT» cuando tengas señal.',
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'OT-0001' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Liberar OT-0001' })).toBeEnabled()
+    expect(orden(1).estado).toBe('ASIGNADA')
   })
 
   it('enPausa_noSeOfreceLiberar', async () => {

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import {
   obtenerProblemDetail,
   tipoProblema,
@@ -22,9 +23,24 @@ import {
   validarOrden,
 } from '../api/ordenesApi'
 import type { FotoParaCierre } from '../fotosCierre'
-import type { DatosAsignacion, DatosCierre, DatosPausa, OrdenTrabajoDetalle } from '../types'
+import type {
+  DatosAsignacion,
+  DatosCierre,
+  DatosPausa,
+  EstadoOT,
+  OrdenTrabajoDetalle,
+} from '../types'
 
 export const CLAVE_ORDENES = 'ordenes'
+
+/**
+ * Las acciones del técnico en campo (iniciar, cerrar, tomar, pausar, reanudar y liberar) se
+ * envían aunque el navegador diga que no hay red (#147). Con el modo por defecto, React Query las
+ * pausaba: la pantalla quedaba en «Enviando...» sin aviso ni «Reintentar», y el pedido salía solo
+ * al volver la señal, quizá cuando la OT ya había cambiado. Así falla enseguida y la pantalla
+ * muestra el error de red con su reintento. Las consultas siguen con el modo por defecto.
+ */
+const SIN_ESPERAR_LA_RED = { networkMode: 'always' } as const
 
 export function useOrden(id: number) {
   return useQuery({ queryKey: [CLAVE_ORDENES, id], queryFn: () => obtenerOrden(id) })
@@ -48,6 +64,7 @@ function useActualizarOrden(id: number) {
 export function usePausarOrden(id: number) {
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: (datos: DatosPausa) => pausarOrden(id, datos),
     onSuccess: actualizar,
   })
@@ -55,7 +72,11 @@ export function usePausarOrden(id: number) {
 
 export function useReanudarOrden(id: number) {
   const actualizar = useActualizarOrden(id)
-  return useMutation({ mutationFn: () => reanudarOrden(id), onSuccess: actualizar })
+  return useMutation({
+    ...SIN_ESPERAR_LA_RED,
+    mutationFn: () => reanudarOrden(id),
+    onSuccess: actualizar,
+  })
 }
 
 export function useAnularOrden(id: number) {
@@ -122,13 +143,18 @@ export function useCargaPorCuadrilla(fecha: string) {
   })
 }
 
-/** Si el error es «ya está En proceso»: el reintento de un inicio que ya se hizo (HU-07). */
-function yaEstabaEnProceso(error: unknown) {
+/** Si el error es una transición rechazada porque la OT ya está en `estado`. */
+function yaEstaba(error: unknown, estado: EstadoOT) {
   const problema = obtenerProblemDetail(error)
   return (
     tipoProblema(problema) === TIPOS_PROBLEMA.transicionInvalida &&
-    problema?.estadoActual === 'EN_PROCESO'
+    problema?.estadoActual === estado
   )
+}
+
+/** Si el pedido no tuvo respuesta: puede que haya llegado o no. */
+function sinRespuesta(error: unknown) {
+  return isAxiosError(error) && !error.response
 }
 
 /**
@@ -139,11 +165,13 @@ export function useIniciarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: async () => {
       try {
         return await iniciarOrden(id)
       } catch (error) {
-        if (yaEstabaEnProceso(error)) return obtenerOrden(id)
+        // El reintento de un inicio que ya se hizo (HU-07).
+        if (yaEstaba(error, 'EN_PROCESO')) return obtenerOrden(id)
         throw error
       }
     },
@@ -159,18 +187,35 @@ export function useIniciarOrden(id: number) {
  * HU-20 (CU-2 1a): el técnico toma una OT pendiente para su cuadrilla. Si falla (otra cuadrilla la
  * tomó o la Jefatura la asignó al mismo tiempo), igual se recargan las listas: así deja de figurar
  * entre las pendientes sin asignar.
+ *
+ * Sin respuesta (#147) no se recargan: la tarjeta queda con «Reintentar». Si el primer pedido sí
+ * llegó, el reintento recibe «ya está Asignada»; si el técnico puede ver la OT, es de su
+ * cuadrilla (si no, el backend responde 403) y la toma se cuenta como hecha.
  */
 export function useTomarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
-    mutationFn: () => tomarOrden(id),
+    ...SIN_ESPERAR_LA_RED,
+    mutationFn: async () => {
+      try {
+        return await tomarOrden(id)
+      } catch (error) {
+        if (yaEstaba(error, 'ASIGNADA')) {
+          const orden = await obtenerOrden(id).catch(() => null)
+          if (orden?.estado === 'ASIGNADA') return orden
+        }
+        throw error
+      }
+    },
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),
         queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
       ]),
-    onError: () => queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] }),
+    onError: (error) => {
+      if (!sinRespuesta(error)) return queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] })
+    },
   })
 }
 
@@ -182,6 +227,7 @@ export function useLiberarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: () => liberarOrden(id),
     onSuccess: (orden) =>
       Promise.all([
@@ -206,6 +252,7 @@ export function useCerrarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
+    ...SIN_ESPERAR_LA_RED,
     mutationFn: ({ datos, fotos }: EnvioCierre) => cerrarOrden(id, datos, fotos),
     onSuccess: (orden) =>
       Promise.all([

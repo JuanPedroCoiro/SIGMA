@@ -7,6 +7,7 @@ import { problema } from '../../mocks/problemas'
 import { servidor } from '../../mocks/servidor'
 import { TIPOS_PROBLEMA } from '../../shared/api/problemDetail'
 import { renderizarRuta } from '../../test/renderizarRuta'
+import { cortarLaRed, volverLaRed } from '../../test/sinConexion'
 
 // Datos de la API simulada (src/mocks/datos.ts): el Técnico de Prueba es de Cuadrilla Norte;
 // OT-0001 está asignada a Norte para hoy, de INC-0001 («Lámpara quemada»).
@@ -141,6 +142,28 @@ describe('intervención del técnico (HU-07)', () => {
 
       expect(await screen.findByRole('form', { name: 'Cierre técnico' })).toBeVisible()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('navegadorSinConexion_avisaYOfreceReintentar', async () => {
+      renderizarRuta('/mis-ots/1')
+      const boton = await screen.findByRole('button', { name: 'Iniciar intervención de OT-0001' })
+      cortarLaRed('/api/v1/ordenes/:id/iniciar')
+
+      fireEvent.click(boton)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No hay conexión. Cuando tengas señal, tocá «Reintentar».',
+      )
+      const reintentar = screen.getByRole('button', { name: 'Reintentar el inicio de OT-0001' })
+      expect(reintentar).toHaveTextContent('Reintentar')
+      expect(orden(1).estado).toBe('ASIGNADA')
+
+      volverLaRed()
+      fireEvent.click(reintentar)
+
+      expect(await screen.findByRole('form', { name: 'Cierre técnico' })).toBeVisible()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(orden(1).estado).toBe('EN_PROCESO')
     })
 
     it('reasignada_avisaQueYaNoEsDeSuCuadrilla', async () => {
@@ -344,6 +367,28 @@ describe('intervención del técnico (HU-07)', () => {
       expect(fotosCierreDeLaOt1()).toHaveLength(2)
     })
 
+    it('navegadorSinConexion_avisaYOfreceReintentar', async () => {
+      // #147: con el navegador offline, React Query pausaba el envío y quedaba «Enviando...». El
+      // mismo idOperacion en el reintento lo comprueba sinConexion_quedaEnElResumen...
+      await abrirCierre()
+      await irAlResumen()
+      cortarLaRed(URL_CERRAR)
+
+      confirmar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('No hay conexión')
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+      expect(await enPaso('Revisar y enviar')).toBeVisible()
+      expect(screen.getAllByRole('img')).toHaveLength(2)
+      expect(orden(1).estado).toBe('EN_PROCESO')
+
+      volverLaRed()
+      pulsar('Reintentar')
+
+      expect(await screen.findByText('Enviada, pendiente de validación.')).toBeVisible()
+      expect(orden(1).estado).toBe('CERRADA_TECNICA')
+    })
+
     it('respuestaPerdida_elReintentoNoCierraDosVecesNiDuplicaFotos', async () => {
       // El primer envío se procesó pero la respuesta no llegó: el reintento lleva el mismo id.
       let intentos = 0
@@ -505,6 +550,24 @@ describe('intervención del técnico (HU-07)', () => {
       expect(orden(1).estado).toBe('EN_PAUSA')
     })
 
+    it('navegadorSinConexion_avisaEnElDialogo', async () => {
+      await abrirCierre()
+      pulsar('Pausar')
+      const dialogo = await screen.findByRole('dialog', { name: 'Pausar OT-0001' })
+      fireEvent.change(within(dialogo).getByLabelText('Motivo'), {
+        target: { value: 'MATERIALES' },
+      })
+      cortarLaRed('/api/v1/ordenes/:id/pausar')
+
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar pausa' }))
+
+      expect(await within(dialogo).findByRole('alert')).toHaveTextContent(
+        'No se pudieron guardar los cambios',
+      )
+      expect(within(dialogo).getByRole('button', { name: 'Confirmar pausa' })).toBeEnabled()
+      expect(orden(1).estado).toBe('EN_PROCESO')
+    })
+
     it('conSoloUnaFoto_tambienPideConfirmacion', async () => {
       await abrirCierre()
       completarTrabajo()
@@ -523,6 +586,21 @@ describe('intervención del técnico (HU-07)', () => {
       pulsar('Pausar')
 
       expect(await screen.findByRole('dialog', { name: 'Pausar OT-0001' })).toHaveTextContent(AVISO)
+    })
+  })
+
+  describe('reanudar', () => {
+    it('navegadorSinConexion_avisa', async () => {
+      // OT-0002 es de Norte y está en pausa.
+      renderizarRuta('/mis-ots/2')
+      const boton = await screen.findByRole('button', { name: 'Reanudar' })
+      cortarLaRed('/api/v1/ordenes/:id/reanudar')
+
+      fireEvent.click(boton)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo reanudar la OT')
+      expect(screen.getByRole('button', { name: 'Reanudar' })).toBeEnabled()
+      expect(orden(2).estado).toBe('EN_PAUSA')
     })
   })
 })
