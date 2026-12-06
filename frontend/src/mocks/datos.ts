@@ -123,6 +123,16 @@ export type FotoSimulada = {
   subidaEn: string
 }
 
+/** Los datos del video del incidente (#119). El contenido queda en memoria (handlers/video.ts). */
+export type VideoSimulado = {
+  id: number
+  idIncidente: number
+  nombreOriginal: string
+  tipo: string
+  tamanioBytes: number
+  subidoEn: string
+}
+
 /** Una foto del cierre técnico (#90). Sin contenido: la imagen es un marcador. */
 export type FotoCierreSimulada = Omit<FotoSimulada, 'idIncidente'> & {
   idOrdenTrabajo: number
@@ -138,6 +148,8 @@ type Base = {
   categorias: CategoriaSimulada[]
   fotos: FotoSimulada[]
   fotosCierre: FotoCierreSimulada[]
+  /** Sin versión nueva de la clave: `cargar` completa las colecciones que falten (#119). */
+  videos: VideoSimulado[]
   /** Usuario con la sesión abierta, o null. */
   idSesion: number | null
 }
@@ -538,6 +550,7 @@ function crearBaseInicial(): Base {
     categorias: crearCategorias(),
     fotos: crearFotos(),
     fotosCierre: crearFotosCierre(),
+    videos: [],
     idSesion: null,
   }
 }

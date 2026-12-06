@@ -189,6 +189,16 @@ export type FotoIncidente = {
   url: string
 }
 
+/** El video del incidente (#119), sin el contenido: `url` lo devuelve (de a partes, con Range). */
+export type VideoIncidente = {
+  id: number
+  nombreOriginal: string
+  tipo: string
+  tamanioBytes: number
+  subidoEn: string
+  url: string
+}
+
 export const MOTIVOS_ANULACION = ['DUPLICADA', 'IMPROCEDENTE', 'OTRO'] as const
 
 export type MotivoAnulacion = (typeof MOTIVOS_ANULACION)[number]

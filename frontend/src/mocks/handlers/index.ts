@@ -8,6 +8,7 @@ import { handlersSesion } from './sesion'
 import { handlersUsuarios } from './usuarios'
 import { handlersIncidentes } from './incidentes'
 import { handlersFotos } from './fotos'
+import { handlersVideo } from './video'
 import { handlersPendientes } from './pendientes'
 import { handlersInicio } from './inicio'
 import { handlersMisOts } from './misOts'
@@ -36,6 +37,7 @@ export const handlers = [
   ...handlersMiCuadrilla,
   ...handlersIncidentes,
   ...handlersFotos,
+  ...handlersVideo,
   ...handlersCategorias,
   handlerPing,
 ]

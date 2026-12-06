@@ -26,8 +26,10 @@ import {
   useCategoriasFalla,
   useRegistrarIncidente,
   useSubirFotosIncidente,
+  useSubirVideoIncidente,
 } from '../hooks/useIncidentes'
 import type { IncidenteResponse } from '../types'
+import { mensajeErrorVideo, type VideoElegido } from '../video'
 import './RegistrarIncidentePage.css'
 
 const RUTA = '/incidentes/nuevo'
@@ -52,13 +54,19 @@ type EstadoRegistro = {
   fotosSubidas: number
   /** Por qué no se subieron las fotos (#71); el incidente igual quedó registrado. */
   errorFotos: string | null
+  videoSubido: boolean
+  /** Por qué no se subió el video (#119); el incidente igual quedó registrado. */
+  errorVideo: string | null
 }
+
+/** Lo que no se pudo subir al registrar, para reintentarlo. */
+type SinSubir = { fotos: File[]; video: File | null }
 
 /**
  * Registrar un incidente (CU-1, HU-03): Operador y Jefatura. Genera la OT correctiva con su
  * vencimiento, o deja el incidente en espera si la falla es de un tercero (4b). Se carga en pasos
- * (#69): Dónde, Qué pasó y un resumen, donde se confirma. Las fotos se suben después de crear el
- * incidente (#71).
+ * (#69): Dónde, Qué pasó y un resumen, donde se confirma. Las fotos (#71) y el video (#119) se
+ * suben después de crear el incidente, cada uno en su pedido.
  */
 export function RegistrarIncidentePage() {
   const navigate = useNavigate()
@@ -66,6 +74,7 @@ export function RegistrarIncidentePage() {
   const estado = location.state as EstadoRegistro | null
   // Los archivos no viajan en el historial: si falló la subida, quedan acá para reintentarla.
   const [fotosSinSubir, setFotosSinSubir] = useState<File[]>([])
+  const [videoSinSubir, setVideoSinSubir] = useState<File | null>(null)
 
   function mostrar(nuevo: EstadoRegistro) {
     navigate(RUTA, { replace: true, state: nuevo })
@@ -78,20 +87,28 @@ export function RegistrarIncidentePage() {
         <ResultadoRegistro
           estado={estado}
           fotosSinSubir={fotosSinSubir}
+          videoSinSubir={videoSinSubir}
           onFotosSubidas={(cantidad) => {
             setFotosSinSubir([])
             mostrar({ ...estado, fotosSubidas: cantidad, errorFotos: null })
           }}
           onErrorFotos={(mensaje) => mostrar({ ...estado, errorFotos: mensaje })}
+          onVideoSubido={() => {
+            setVideoSinSubir(null)
+            mostrar({ ...estado, videoSubido: true, errorVideo: null })
+          }}
+          onErrorVideo={(mensaje) => mostrar({ ...estado, errorVideo: mensaje })}
           onOtro={() => {
             setFotosSinSubir([])
+            setVideoSinSubir(null)
             navigate(RUTA)
           }}
         />
       ) : (
         <AsistenteIncidente
           onRegistrado={(registrado, sinSubir) => {
-            setFotosSinSubir(sinSubir)
+            setFotosSinSubir(sinSubir.fotos)
+            setVideoSinSubir(sinSubir.video)
             mostrar(registrado)
           }}
         />
@@ -101,19 +118,26 @@ export function RegistrarIncidentePage() {
 }
 
 function ResultadoRegistro({
-  estado: { resultado, fotosSubidas, errorFotos },
+  estado: { resultado, fotosSubidas, errorFotos, videoSubido, errorVideo },
   fotosSinSubir,
+  videoSinSubir,
   onFotosSubidas,
   onErrorFotos,
+  onVideoSubido,
+  onErrorVideo,
   onOtro,
 }: {
   estado: EstadoRegistro
   fotosSinSubir: readonly File[]
+  videoSinSubir: File | null
   onFotosSubidas: (cantidad: number) => void
   onErrorFotos: (mensaje: string) => void
+  onVideoSubido: () => void
+  onErrorVideo: (mensaje: string) => void
   onOtro: () => void
 }) {
   const subirFotos = useSubirFotosIncidente()
+  const subirVideo = useSubirVideoIncidente()
   const ot = resultado.ordenTrabajo
 
   async function reintentar() {
@@ -125,6 +149,16 @@ function ResultadoRegistro({
       onFotosSubidas(subidas.length)
     } catch (error) {
       onErrorFotos(mensajeErrorFotos(error))
+    }
+  }
+
+  async function reintentarVideo() {
+    if (!videoSinSubir) return
+    try {
+      await subirVideo.mutateAsync({ idIncidente: resultado.id, archivo: videoSinSubir })
+      onVideoSubido()
+    } catch (error) {
+      onErrorVideo(mensajeErrorVideo(error))
     }
   }
 
@@ -145,6 +179,7 @@ function ResultadoRegistro({
           </>
         )}
         {fotosSubidas > 0 && ` Se adjuntaron ${textoCantidadFotos(fotosSubidas)}.`}
+        {videoSubido && ' Se adjuntó el video.'}
       </p>
       {errorFotos && (
         <div className="alerta alerta-error registrar-incidente-error-fotos" role="alert">
@@ -157,6 +192,21 @@ function ResultadoRegistro({
               onClick={() => void reintentar()}
             >
               {subirFotos.isPending ? 'Subiendo...' : 'Reintentar subir las fotos'}
+            </button>
+          )}
+        </div>
+      )}
+      {errorVideo && (
+        <div className="alerta alerta-error registrar-incidente-error-fotos" role="alert">
+          <p>El incidente quedó registrado, pero no se pudo subir el video. {errorVideo}</p>
+          {videoSinSubir && (
+            <button
+              type="button"
+              className="boton boton-secundario"
+              disabled={subirVideo.isPending}
+              onClick={() => void reintentarVideo()}
+            >
+              {subirVideo.isPending ? 'Subiendo...' : 'Reintentar subir el video'}
             </button>
           )}
         </div>
@@ -183,13 +233,15 @@ function ResultadoRegistro({
 function AsistenteIncidente({
   onRegistrado,
 }: {
-  /** `sinSubir`: las fotos que no se pudieron subir, para reintentar. */
-  onRegistrado: (estado: EstadoRegistro, sinSubir: File[]) => void
+  /** `sinSubir`: las fotos y el video que no se pudieron subir, para reintentar. */
+  onRegistrado: (estado: EstadoRegistro, sinSubir: SinSubir) => void
 }) {
   const [parametros, setParametros] = useSearchParams()
   const registrar = useRegistrarIncidente()
   const subirFotos = useSubirFotosIncidente()
+  const subirVideo = useSubirVideoIncidente()
   const [fotos, setFotos] = useState<FotoElegida[]>([])
+  const [video, setVideo] = useState<VideoElegido | null>(null)
 
   // Al salir del registro se liberan las vistas previas. Se lee la lista en una ref para no
   // liberarlas cada vez que cambia: las que se quitan se liberan al quitarlas.
@@ -315,18 +367,36 @@ function AsistenteIncidente({
       return
     }
 
-    // #71: si la subida falla, el incidente ya quedó creado; se avisa y se puede reintentar.
+    // #71, #119: si una subida falla, el incidente ya quedó creado; se avisa y se puede
+    // reintentar. Las fotos y el video van en pedidos aparte: uno no depende del otro.
+    const registrado: EstadoRegistro = {
+      resultado,
+      fotosSubidas: 0,
+      errorFotos: null,
+      videoSubido: false,
+      errorVideo: null,
+    }
+    const sinSubir: SinSubir = { fotos: [], video: null }
     const archivos = fotos.map((foto) => foto.archivo)
-    if (archivos.length === 0) {
-      onRegistrado({ resultado, fotosSubidas: 0, errorFotos: null }, [])
-      return
+    if (archivos.length > 0) {
+      try {
+        const subidas = await subirFotos.mutateAsync({ idIncidente: resultado.id, archivos })
+        registrado.fotosSubidas = subidas.length
+      } catch (error) {
+        registrado.errorFotos = mensajeErrorFotos(error)
+        sinSubir.fotos = archivos
+      }
     }
-    try {
-      const subidas = await subirFotos.mutateAsync({ idIncidente: resultado.id, archivos })
-      onRegistrado({ resultado, fotosSubidas: subidas.length, errorFotos: null }, [])
-    } catch (error) {
-      onRegistrado({ resultado, fotosSubidas: 0, errorFotos: mensajeErrorFotos(error) }, archivos)
+    if (video) {
+      try {
+        await subirVideo.mutateAsync({ idIncidente: resultado.id, archivo: video.archivo })
+        registrado.videoSubido = true
+      } catch (error) {
+        registrado.errorVideo = mensajeErrorVideo(error)
+        sinSubir.video = video.archivo
+      }
     }
+    onRegistrado(registrado, sinSubir)
   }
 
   // No debería pasar, porque cada paso se validó al avanzar; por las dudas, se lleva al campo.
@@ -349,7 +419,9 @@ function AsistenteIncidente({
       ? isSubmitting
         ? subirFotos.isPending
           ? 'Subiendo fotos...'
-          : 'Registrando...'
+          : subirVideo.isPending
+            ? 'Subiendo video...'
+            : 'Registrando...'
         : 'Confirmar'
       : editando
         ? 'Volver al resumen'
@@ -376,6 +448,8 @@ function AsistenteIncidente({
             errorCategorias={categorias.isError}
             fotos={fotos}
             onFotos={setFotos}
+            video={video}
+            onVideo={setVideo}
           />
         )}
         {paso === 3 && (
@@ -383,6 +457,7 @@ function AsistenteIncidente({
             instalacion={instalacion}
             catalogo={catalogo}
             fotos={fotos}
+            video={video}
             onEditar={editar}
           />
         )}
