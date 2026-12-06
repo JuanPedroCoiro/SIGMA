@@ -134,7 +134,8 @@ class TomaOtControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.estado").value("ASIGNADA"))
         .andExpect(jsonPath("$.cuadrilla.id").value(norte.getId()))
-        .andExpect(jsonPath("$.fechaEjecucion").value(LocalDate.now(MONTEVIDEO).toString()));
+        .andExpect(jsonPath("$.fechaEjecucion").value(LocalDate.now(MONTEVIDEO).toString()))
+        .andExpect(jsonPath("$.puedeOperar").value(true));
 
     OrdenTrabajo guardada = ordenTrabajoRepository.findById(ot.getId()).orElseThrow();
     assertThat(guardada.getEstado()).isEqualTo(EstadoOT.ASIGNADA);
@@ -195,6 +196,7 @@ class TomaOtControllerTest {
     accion(tecnicoNorte, "liberar")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+        .andExpect(jsonPath("$.puedeOperar").value(false))
         .andExpect(jsonPath("$.cuadrilla").value(nullValue()))
         .andExpect(jsonPath("$.fechaEjecucion").value(nullValue()));
 

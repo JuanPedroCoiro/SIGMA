@@ -29,7 +29,7 @@ import {
 } from '../problemas'
 import { archivosDe, camposDeTexto, detectarTipo, partesDelMultipart } from './fotos'
 
-// Detalle (con instalación, cuadrilla e incidente, #57), pausar y reanudar una OT (#39). Técnico (solo su cuadrilla), Operador y Jefatura.
+// Detalle (con instalación, cuadrilla e incidente, #57; cualquier OT, #112), pausar y reanudar una OT (#39). Técnico (opera solo su cuadrilla), Operador y Jefatura.
 // Asignar y carga por cuadrilla (#41), solo la Jefatura.
 // Iniciar y cierre técnico con fotos (HU-07, HU-08), solo el técnico de la cuadrilla de la OT.
 
@@ -161,6 +161,7 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     validadaEn: orden.validadaEn ?? null,
     fotosFaltantes: orden.estado === 'CERRADA_TECNICA' ? fotosFaltantes(orden) : [],
     tramos: tramosDe(orden),
+    puedeOperar: puedeOperarOrden(usuarioEnSesion(), orden),
   }
 }
 
@@ -208,16 +209,24 @@ const NOMBRE_MOMENTO: Record<MomentoFoto, string> = {
 }
 
 /**
- * Como AccesoOt: Operador y Jefatura ven y operan cualquier OT. Un técnico opera solo las de su
- * cuadrilla; para ver, además, cualquier OT terminada (historial del cruce, HU-10).
+ * Como AccesoOt.puedeVer: Técnico, Operador y Jefatura ven cualquier OT (#112), así que no depende
+ * de la OT; el técnico, en solo lectura. Los demás roles (el encargado de stock) no ven ninguna,
+ * como el @PreAuthorize del backend.
  */
-export function puedeVerOrden(usuario: UsuarioSimulado, orden: OrdenSimulada) {
-  return (
-    usuario.rol !== 'TECNICO' || CERRADAS.includes(orden.estado) || esDeSuCuadrilla(usuario, orden)
-  )
+export function puedeVerOrden(usuario: UsuarioSimulado) {
+  return ROLES.includes(usuario.rol)
 }
 
-function esDeSuCuadrilla(usuario: UsuarioSimulado, orden: OrdenSimulada) {
+/**
+ * Como AccesoOt.puedeOperar (la regla de buscarParaModificar): Operador y Jefatura, cualquiera; un
+ * técnico, solo las asignadas a su cuadrilla. No mira el estado. Sin sesión, false.
+ */
+export function puedeOperarOrden(
+  usuario: UsuarioSimulado | null | undefined,
+  orden: OrdenSimulada,
+) {
+  if (!usuario) return false
+  if (usuario.rol !== 'TECNICO') return true
   return orden.idCuadrilla !== null && orden.idCuadrilla === usuario.idCuadrilla
 }
 
@@ -235,10 +244,7 @@ function buscarAccesible(id: string | readonly string[] | undefined, para: 'ver'
       rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
     }
   }
-  const permitido =
-    para === 'ver'
-      ? puedeVerOrden(usuario, orden)
-      : usuario.rol !== 'TECNICO' || esDeSuCuadrilla(usuario, orden)
+  const permitido = para === 'ver' ? puedeVerOrden(usuario) : puedeOperarOrden(usuario, orden)
   if (!permitido) return { rechazo: sinPermiso() }
   return { orden, usuario }
 }
@@ -273,7 +279,7 @@ function accesoDelTecnico(id: string | readonly string[] | undefined) {
       rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
     }
   }
-  if (!usuario || orden.idCuadrilla !== usuario.idCuadrilla) return { rechazo: sinPermiso() }
+  if (!puedeOperarOrden(usuario, orden)) return { rechazo: sinPermiso() }
   return { orden }
 }
 

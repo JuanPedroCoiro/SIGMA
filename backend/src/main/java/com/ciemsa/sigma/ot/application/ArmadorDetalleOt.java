@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -28,14 +29,16 @@ class ArmadorDetalleOt {
 
   private final DetalleOtLectura lectura;
   private final AdjuntoRepository adjuntoRepository;
+  private final AccesoOt accesoOt;
 
   DetalleOt armar(OrdenTrabajo ot, Instant ahora) {
     return armar(List.of(ot), ahora).getFirst();
   }
 
   /**
-   * En el mismo orden que {@code ordenes}, con tres consultas en total y una más por cada OT
-   * cerrada técnicamente (sus fotos).
+   * En el mismo orden que {@code ordenes}, con tres consultas en total (cuatro si el usuario es
+   * técnico: su cuadrilla, para {@code puedeOperar}) y una más por cada OT cerrada técnicamente
+   * (sus fotos).
    */
   List<DetalleOt> armar(List<OrdenTrabajo> ordenes, Instant ahora) {
     Map<Long, FilaDetalleOt> filas =
@@ -53,6 +56,7 @@ class ArmadorDetalleOt {
             .map(TramoCuadrillaOT::getIdCuadrilla)
             .collect(Collectors.toSet());
     Map<Long, String> cuadrillas = lectura.nombresDeCuadrillas(idsCuadrillas);
+    Predicate<OrdenTrabajo> puedeOperar = accesoOt.puedeOperar();
     return ordenes.stream()
         .map(
             ot ->
@@ -62,6 +66,7 @@ class ArmadorDetalleOt {
                     nombres,
                     cuadrillas,
                     fotosFaltantes(ot),
+                    puedeOperar.test(ot),
                     ahora))
         .toList();
   }
@@ -85,6 +90,7 @@ class ArmadorDetalleOt {
       Map<Long, String> nombres,
       Map<Long, String> cuadrillas,
       List<MomentoFoto> fotosFaltantes,
+      boolean puedeOperar,
       Instant ahora) {
     return new DetalleOt(
         ot,
@@ -117,6 +123,7 @@ class ArmadorDetalleOt {
                         t.getDesde(),
                         t.getHasta()))
             .toList(),
-        fotosFaltantes);
+        fotosFaltantes,
+        puedeOperar);
   }
 }

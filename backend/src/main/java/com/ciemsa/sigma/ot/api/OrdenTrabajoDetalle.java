@@ -24,7 +24,11 @@ import java.util.Map;
  * {@code cerradaEnPlazo} se mide con la fecha del cierre técnico (null sin cierre o sin SLA);
  * {@code observacion}, la última de la Jefatura (null si nunca se observó); {@code validadaEn},
  * null si no se validó; {@code fotosFaltantes}, los momentos Antes y Después sin foto en el último
- * cierre, solo mientras está cerrada técnicamente.
+ * cierre, solo mientras está cerrada técnicamente. {@code puedeOperar} (#112): si el usuario actual
+ * pasa el control de cuadrilla de las acciones de ejecución (pausar, reanudar, iniciar, cerrar,
+ * liberar), con la regla de AccesoOt.buscarParaModificar: un técnico, solo en las de su cuadrilla;
+ * Operador y Jefatura, siempre. No dice si el estado lo permite, ni cubre tomar (una pendiente no
+ * es de ninguna cuadrilla) ni las acciones de la Jefatura, que van por rol.
  */
 public record OrdenTrabajoDetalle(
     Long id,
@@ -48,7 +52,8 @@ public record OrdenTrabajoDetalle(
     Boolean cerradaEnPlazo,
     Observacion observacion,
     Instant validadaEn,
-    List<MomentoFoto> fotosFaltantes) {
+    List<MomentoFoto> fotosFaltantes,
+    boolean puedeOperar) {
 
   static OrdenTrabajoDetalle de(DetalleOt detalle) {
     OrdenTrabajo ot = detalle.ordenTrabajo();
@@ -76,7 +81,8 @@ public record OrdenTrabajoDetalle(
         ot.cerradaEnPlazo(),
         Observacion.de(ot),
         ot.getValidadaEn(),
-        detalle.fotosFaltantes());
+        detalle.fotosFaltantes(),
+        detalle.puedeOperar());
   }
 
   /**

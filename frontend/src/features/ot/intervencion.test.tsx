@@ -105,6 +105,22 @@ describe('intervención del técnico (HU-07)', () => {
       expect(orden(1).iniciadaEn).not.toBeNull()
     })
 
+    it('otDeOtraCuadrilla_avisaYNoOfreceAcciones', async () => {
+      // #112: el técnico puede leer cualquier OT, pero esta pantalla es para operar las suyas.
+      orden(1).idCuadrilla = 2
+      renderizarRuta('/mis-ots/1')
+
+      const aviso = await screen.findByRole('status')
+      expect(aviso).toHaveTextContent('Esta OT no es de tu cuadrilla')
+      expect(within(aviso).getByRole('link', { name: 'Ver el detalle de la OT' })).toHaveAttribute(
+        'href',
+        '/ordenes/1',
+      )
+      expect(
+        screen.queryByRole('button', { name: /Iniciar|Pausar|Reanudar|Liberar/ }),
+      ).not.toBeInTheDocument()
+    })
+
     it('desdeLaIntervencion_muestraElCierreEnElPrimerPaso', async () => {
       renderizarRuta('/mis-ots/1')
       expect(await screen.findByRole('heading', { name: 'OT-0001' })).toBeVisible()

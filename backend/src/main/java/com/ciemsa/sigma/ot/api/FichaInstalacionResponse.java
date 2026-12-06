@@ -46,8 +46,8 @@ public record FichaInstalacionResponse(
 
   /**
    * {@code prioridad} y {@code numeroIncidente} son null en las preventivas; {@code cuadrilla}, si
-   * no está asignada. {@code puedeVerDetalle} es false para un técnico si la OT no es de su
-   * cuadrilla: el detalle le respondería 403.
+   * no está asignada. {@code puedeVerDetalle}: si el detalle de la OT le respondería 200
+   * (AccesoOt.puedeVer; desde #112, siempre).
    */
   public record OrdenEnCurso(
       Long id,

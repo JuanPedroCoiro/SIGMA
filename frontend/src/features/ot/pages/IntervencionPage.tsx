@@ -16,10 +16,13 @@ import {
 } from '../types'
 import './IntervencionPage.css'
 
+const MENSAJE_NO_ES_DE_SU_CUADRILLA =
+  'Esta OT no es de tu cuadrilla: puede que la hayan reasignado.'
+
 function mensajeDeError(error: unknown) {
   const status = obtenerProblemDetail(error)?.status
   if (status === 404) return 'No existe la orden de trabajo.'
-  if (status === 403) return 'Esta OT no es de tu cuadrilla: puede que la hayan reasignado.'
+  if (status === 403) return MENSAJE_NO_ES_DE_SU_CUADRILLA
   return 'No se pudo cargar la OT. Volvé a intentar en unos minutos.'
 }
 
@@ -59,6 +62,18 @@ export function IntervencionPage() {
   }
 
   const datos = orden.data
+  // Desde #112 el técnico puede leer cualquier OT: si no es de su cuadrilla (por ejemplo, la
+  // reasignaron), no se ofrece ninguna acción.
+  if (!datos.puedeOperar) {
+    return (
+      <p className="alerta alerta-aviso" role="status">
+        {MENSAJE_NO_ES_DE_SU_CUADRILLA}{' '}
+        <Link to={`/ordenes/${datos.id}`}>Ver el detalle de la OT</Link> ·{' '}
+        <Link to="/mis-ots">Volver a Mis OTs</Link>
+      </p>
+    )
+  }
+
   return (
     <section className="intervencion">
       <p className="intervencion-volver">

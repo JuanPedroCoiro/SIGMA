@@ -36,13 +36,14 @@ const ESTADOS_EN_CORRECCION: readonly EstadoOT[] = [
 function mensajeDeError(error: unknown) {
   const status = obtenerProblemDetail(error)?.status
   if (status === 404) return 'No existe la orden de trabajo.'
-  if (status === 403) return 'No tenés permiso para ver esta OT: no está asignada a tu cuadrilla.'
+  if (status === 403) return 'No tenés permiso para ver esta OT.'
   return 'No se pudo cargar la OT. Volvé a intentar en unos minutos.'
 }
 
 /**
  * Detalle de una OT: estado, vencimiento, pausa en curso, tiempos e historial de pausas (#39);
- * instalación, cuadrilla, incidente y quién pausó y reanudó (#57).
+ * instalación, cuadrilla, incidente y quién pausó y reanudó (#57). Un técnico ve cualquier OT, pero
+ * las acciones solo aparecen si la puede operar (#112).
  */
 export function OrdenDetallePage() {
   const id = Number(useParams().id)
@@ -102,7 +103,8 @@ export function OrdenDetallePage() {
         </div>
       )}
 
-      <AccionesPausa orden={datos} />
+      {/* Además de lo que AccionesPausa filtra por estado: un técnico, solo en las de su cuadrilla. */}
+      {datos.puedeOperar && <AccionesPausa orden={datos} />}
 
       {datos.cierre && <Cierre orden={datos} />}
 

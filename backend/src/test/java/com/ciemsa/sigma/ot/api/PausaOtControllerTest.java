@@ -358,13 +358,55 @@ class PausaOtControllerTest {
         .satisfies(e -> assertThat(e.idUsuario()).isEqualTo(tecnicoNorte.getId()));
   }
 
+  /** #112 (invierte el caso de #47): ve el detalle de una OT en curso ajena, pero no la opera. */
   @Test
-  void tecnicoDeOtraCuadrilla_devuelve403() throws Exception {
+  void tecnicoDeOtraCuadrilla_veElDetallePeroNoLoOpera() throws Exception {
+    detalle(tecnicoSur, ot)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("ASIGNADA"))
+        .andExpect(jsonPath("$.puedeOperar").value(false));
     pausar(tecnicoSur, ot, "CLIMA", null)
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
-    mvc.perform(get(ORDENES + "/" + ot.getId()).with(user(tecnicoSur)))
-        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void puedeOperar_tecnicoDeLaCuadrillaOperadorYJefatura_true() throws Exception {
+    UsuarioAutenticado jefatura =
+        enSesion(guardarUsuario("Jefatura", "jefatura.pausas@ciemsa.com", Rol.JEFATURA, null));
+
+    for (UsuarioAutenticado quien : List.of(tecnicoNorte, operador, jefatura)) {
+      detalle(quien, ot)
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.puedeOperar").value(true));
+    }
+  }
+
+  @Test
+  void puedeOperar_enLaRespuestaDeLaAccion() throws Exception {
+    pausar(tecnicoNorte, ot, "CLIMA", null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.puedeOperar").value(true));
+  }
+
+  @Test
+  void puedeOperar_otPendienteSinCuadrilla_falseParaElTecnico() throws Exception {
+    OrdenTrabajo pendiente = guardarOt(false);
+
+    detalle(tecnicoNorte, pendiente)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.puedeOperar").value(false));
+    detalle(operador, pendiente).andExpect(jsonPath("$.puedeOperar").value(true));
+  }
+
+  @Test
+  void puedeOperar_tecnicoQueCambioDeCuadrilla_seLeeDeLaBase() throws Exception {
+    jdbc.update(
+        "UPDATE usuario SET id_cuadrilla = ? WHERE id_usuario = ?",
+        sur.getId(),
+        tecnicoNorte.getId());
+
+    detalle(tecnicoNorte, ot).andExpect(jsonPath("$.puedeOperar").value(false));
   }
 
   @Test
@@ -424,6 +466,10 @@ class PausaOtControllerTest {
             .with(csrf())
             .contentType(MediaType.APPLICATION_JSON)
             .content(json));
+  }
+
+  private ResultActions detalle(UsuarioAutenticado quien, OrdenTrabajo orden) throws Exception {
+    return mvc.perform(get(ORDENES + "/" + orden.getId()).with(user(quien)));
   }
 
   private ResultActions reanudar(UsuarioAutenticado quien, OrdenTrabajo orden) throws Exception {

@@ -672,12 +672,30 @@ class EjecucionOtControllerTest {
     mvc.perform(get(fotos + "/" + idFoto).with(user(tecnicoSur))).andExpect(status().isOk());
   }
 
+  /** #112: el técnico ve cualquier OT, también en curso de otra cuadrilla. */
   @Test
-  void fotosDeLaOt_enCursoDeOtraCuadrilla_403() throws Exception {
+  void fotosDeLaOt_enCursoDeOtraCuadrilla_elTecnicoLasVe() throws Exception {
     iniciar(tecnicoNorte, ot).andExpect(status().isOk());
 
     mvc.perform(get(ORDENES + "/" + ot.getId() + "/fotos").with(user(tecnicoSur)))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void fotosDeLaOt_encargadoDeStock_403() throws Exception {
+    iniciar(tecnicoNorte, ot).andExpect(status().isOk());
+    cerrar(tecnicoNorte, ot, UUID.randomUUID(), "Diagnóstico", "Solución", null)
+        .andExpect(status().isOk());
+    UsuarioAutenticado encargado =
+        enSesion(
+            guardarUsuario("Encargado", "stock.ejecucion@ciemsa.com", Rol.ENCARGADO_STOCK, null));
+    String fotos = ORDENES + "/" + ot.getId() + "/fotos";
+    Long idFoto =
+        jdbc.queryForObject(
+            "SELECT id_adjunto FROM adjunto WHERE id_orden_trabajo = ?", Long.class, ot.getId());
+
+    mvc.perform(get(fotos).with(user(encargado))).andExpect(status().isForbidden());
+    mvc.perform(get(fotos + "/" + idFoto).with(user(encargado))).andExpect(status().isForbidden());
   }
 
   @Test
@@ -688,7 +706,8 @@ class EjecucionOtControllerTest {
 
     mvc.perform(get(ORDENES + "/" + ot.getId()).with(user(tecnicoSur)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.estado").value("CERRADA_TECNICA"));
+        .andExpect(jsonPath("$.estado").value("CERRADA_TECNICA"))
+        .andExpect(jsonPath("$.puedeOperar").value(false));
     mvc.perform(
             post(ORDENES + "/" + ot.getId() + "/pausar")
                 .with(user(tecnicoSur))

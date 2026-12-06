@@ -1,6 +1,8 @@
 package com.ciemsa.sigma.ot.api;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -234,14 +236,13 @@ class FichaInstalacionControllerTest {
         .andExpect(jsonPath(campo(media, "puedeVerDetalle"), contains(true)));
   }
 
+  /** #112: el técnico abre cualquier OT, también las en curso de otra cuadrilla. */
   @Test
-  void obtener_tecnico_puedeVerDetalleSoloEnLasDeSuCuadrilla() throws Exception {
+  void obtener_tecnico_puedeVerElDetalleDeTodas() throws Exception {
     ficha(tecnicoNorte)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.ordenesEnCurso.length()").value(5))
-        .andExpect(jsonPath(campo(deNorte, "puedeVerDetalle"), contains(true)))
-        .andExpect(jsonPath(campo(deSur, "puedeVerDetalle"), contains(false)))
-        .andExpect(jsonPath(campo(media, "puedeVerDetalle"), contains(false)));
+        .andExpect(jsonPath("$.ordenesEnCurso[*].puedeVerDetalle", everyItem(is(true))));
   }
 
   @Test
