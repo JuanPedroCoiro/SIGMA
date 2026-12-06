@@ -204,10 +204,18 @@ public class OrdenTrabajo extends BaseEntity {
    * un tercero no vence, porque el SLA se reinicia al reanudar.
    */
   public boolean estaVencida(Instant ahora) {
-    if (pausaAbierta().map(p -> p.getMotivo().reiniciaSla()).orElse(false)) {
-      return false;
-    }
-    return fechaLimite != null && estado.estaAbierta() && ahora.isAfter(fechaLimite);
+    MotivoPausa motivo = pausaAbierta().map(PausaOT::getMotivo).orElse(null);
+    return estado.estaAbierta() && vencida(motivo, fechaLimite, ahora);
+  }
+
+  /**
+   * La regla de {@link #estaVencida} con los datos sueltos, para las consultas que no cargan la
+   * entidad y ya leen solo OTs abiertas (tablero, «Mis OTs», planificación). {@code motivoPausa} es
+   * el de la pausa abierta, o null si no está en pausa.
+   */
+  public static boolean vencida(MotivoPausa motivoPausa, Instant fechaLimite, Instant ahora) {
+    boolean reiniciaSla = motivoPausa != null && motivoPausa.reiniciaSla();
+    return !reiniciaSla && fechaLimite != null && ahora.isAfter(fechaLimite);
   }
 
   /** La pausa en curso, si está EN_PAUSA. */

@@ -1,6 +1,7 @@
 package com.ciemsa.sigma.pendientes;
 
 import com.ciemsa.sigma.ot.domain.MotivoPausa;
+import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import java.time.Instant;
 
 /**
@@ -28,7 +29,6 @@ final class VencimientoSinEntidad {
 
   /** {@code motivoPausa} es el de la pausa abierta, o null si no está en pausa. */
   static boolean vencida(MotivoPausa motivoPausa, Instant fechaLimite, Instant ahora) {
-    boolean reiniciaSla = motivoPausa != null && motivoPausa.reiniciaSla();
-    return !reiniciaSla && fechaLimite != null && ahora.isAfter(fechaLimite);
+    return OrdenTrabajo.vencida(motivoPausa, fechaLimite, ahora);
   }
 }
