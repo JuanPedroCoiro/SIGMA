@@ -56,6 +56,27 @@ describe('router', () => {
     expect(screen.queryByRole('link', { name: 'Mis OTs' })).not.toBeInTheDocument()
   })
 
+  it('menu_mapa_loVenJefaturaYOperadorPeroNoElTecnico', () => {
+    const menu = () => within(screen.getByRole('navigation', { name: 'Menú principal' }))
+
+    renderizarRuta('/', sesionDe('JEFATURA'))
+    expect(menu().getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa')
+    cleanup()
+
+    renderizarRuta('/', sesionDe('OPERADOR'))
+    expect(menu().getByRole('link', { name: 'Mapa' })).toBeInTheDocument()
+    cleanup()
+
+    renderizarRuta('/', sesionDe('TECNICO'))
+    expect(menu().queryByRole('link', { name: 'Mapa' })).not.toBeInTheDocument()
+  })
+
+  it('rutaDelMapa_tecnico_loRedirigeAlInicio', () => {
+    const { router } = renderizarRuta('/mapa', sesionDe('TECNICO'))
+
+    expect(router.state.location.pathname).toBe('/')
+  })
+
   it('rutaDeMisOts_operador_loRedirigeAlInicio', () => {
     const { router } = renderizarRuta('/mis-ots/1', sesionDe('OPERADOR'))
 

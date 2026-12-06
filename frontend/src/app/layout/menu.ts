@@ -18,6 +18,7 @@ export const opcionesMenu: OpcionMenu[] = [
     etiqueta: 'Registrar incidente',
     roles: ['JEFATURA', 'OPERADOR'],
   },
+  { ruta: '/mapa', etiqueta: 'Mapa', roles: ['JEFATURA', 'OPERADOR'] },
   { ruta: '/instalaciones', etiqueta: 'Instalaciones', roles: ['JEFATURA', 'OPERADOR'] },
   { ruta: '/usuarios', etiqueta: 'Usuarios', roles: ['JEFATURA'] },
   { ruta: '/cuadrillas', etiqueta: 'Cuadrillas', roles: ['JEFATURA'] },

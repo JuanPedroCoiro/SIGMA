@@ -1,0 +1,97 @@
+/* Pantalla del mapa (HU-11, PoC #48). Los paneles translúcidos son solo de esta pantalla:
+   tablas y formularios siguen con fondo sólido. */
+
+/* A pantalla completa: sin el margen del contenido del layout. */
+.layout-contenido:has(> .mapa-pagina) {
+  padding: 0;
+}
+
+.mapa-pagina {
+  --panel-fondo: color-mix(in srgb, var(--superficie) 72%, transparent);
+  --panel-borde: color-mix(in srgb, var(--borde) 60%, transparent);
+
+  position: relative;
+  /* Los panes de Leaflet usan z-index altos: así no tapan el menú del celular. */
+  isolation: isolate;
+  height: calc(100svh - var(--alto-encabezado));
+}
+
+.mapa-pagina .mapa-instalaciones.mapa-pagina-mapa {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Vidrio esmerilado: el desenfoque y la saturación bajan el ruido de la foto satelital detrás
+   del texto, que va en el color más fuerte del tema. */
+.mapa-panel-flotante,
+.mapa-pagina .mapa-instalaciones .leaflet-control-attribution,
+.mapa-pagina .mapa-instalaciones .leaflet-bar a {
+  color: var(--texto-fuerte);
+  background: var(--panel-fondo);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.mapa-panel-flotante {
+  position: absolute;
+  /* Sobre los controles de Leaflet (1000). */
+  z-index: 1001;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--panel-borde);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+}
+
+.mapa-panel-capas {
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.mapa-panel-aviso {
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 1.5rem);
+}
+
+.selector-capa {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.selector-capa legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.selector-capa label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* Área de toque cómoda en el celular. */
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.mapa-pagina .mapa-instalaciones .leaflet-bar a {
+  border-bottom-color: var(--panel-borde);
+}
+
+.mapa-pagina .mapa-instalaciones .leaflet-bar {
+  border-color: var(--panel-borde);
+}
+
+/* Navegadores sin backdrop-filter: casi opaco, para que el texto se siga leyendo. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mapa-pagina {
+    --panel-fondo: color-mix(in srgb, var(--superficie) 94%, transparent);
+  }
+}
