@@ -4,6 +4,7 @@ import { Paginacion } from '../../../shared/components/Paginacion'
 import { usePaginado } from '../../../shared/hooks/usePaginado'
 import { formatearFechaHoraMontevideo } from '../../../shared/lib/fechas'
 import { FotosDelIncidente } from '../../ot/components/FotosIncidente'
+import { VideoDelIncidente } from '../../ot/components/VideoIncidente'
 import { FotosDeLaIntervencion } from '../../ot/components/FotosIntervencion'
 import { textoCantidadFotos } from '../../ot/fotos'
 import { ETIQUETA_PRIORIDAD } from '../../ot/types'
@@ -165,6 +166,15 @@ function FotosDeLaEntrada({ entrada }: { entrada: EntradaHistorial }) {
             <FotosDelIncidente
               idIncidente={incidente.id}
               titulo="Fotos del incidente"
+              permitirAgregar={false}
+            />
+          )}
+          {/* El video (#119) se pide a su endpoint: la consulta del historial no lo cuenta. Sin
+              video, no se muestra nada. */}
+          {incidente && (
+            <VideoDelIncidente
+              idIncidente={incidente.id}
+              titulo="Video del incidente"
               permitirAgregar={false}
             />
           )}

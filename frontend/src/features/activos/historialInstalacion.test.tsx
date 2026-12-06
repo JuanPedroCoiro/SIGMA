@@ -39,6 +39,18 @@ function fotosDelIncidente(idIncidente: number, ...nombres: string[]) {
   }
 }
 
+/** El video del incidente (#119): solo sus datos; el contenido no importa acá. */
+function videoDelIncidente(idIncidente: number, nombre = 'semaforo.mp4') {
+  base.videos.push({
+    id: base.videos.length + 1,
+    idIncidente,
+    nombreOriginal: nombre,
+    tipo: 'video/mp4',
+    tamanioBytes: 100,
+    subidoEn: new Date().toISOString(),
+  })
+}
+
 /** El status del rechazo de la API simulada, o null si respondió bien. */
 async function statusDe(url: string) {
   try {
@@ -264,6 +276,52 @@ describe('historial de la instalación (HU-10)', () => {
       expect(await statusDe('/incidentes/999/fotos')).toBe(404)
       expect(await statusDe('/incidentes/999/fotos/1')).toBe(404)
       expect(await statusDe('/incidentes/6/fotos')).toBeNull()
+    })
+  })
+
+  describe('video del incidente (#119)', () => {
+    // INC-0006 es el incidente de OT-0005 (validada, con fotos): su panel de fotos existe.
+
+    it('conVideo_seReproduceDentroDelPanelDeLasFotos', async () => {
+      videoDelIncidente(6)
+      renderizarRuta('/instalaciones/1')
+
+      await screen.findByText('OT-0005')
+      const validada = entrada('OT-0005')
+      // Se pide recién al abrir el panel, como las fotos.
+      expect(validada.queryByLabelText(/^Video del incidente/)).not.toBeInTheDocument()
+      fireEvent.click(validada.getByRole('button', { name: 'Ver fotos de OT-0005' }))
+
+      const video = await validada.findByLabelText('Video del incidente: semaforo.mp4')
+      expect(video).toHaveAttribute('src', '/api/v1/incidentes/6/video/contenido')
+      expect(video).toHaveAttribute('preload', 'metadata')
+      expect(video).toHaveAttribute('controls')
+      expect(validada.getByRole('heading', { name: 'Video del incidente' })).toBeInTheDocument()
+      // Jefatura puede agregar el video en el detalle, no en el historial.
+      expect(validada.queryByLabelText('Agregar video')).not.toBeInTheDocument()
+    })
+
+    it('sinVideo_noMuestraNada', async () => {
+      renderizarRuta('/instalaciones/1')
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver fotos de OT-0005' }))
+
+      const validada = entrada('OT-0005')
+      await validada.findByRole('img', { name: 'semaforo-peatonal.jpg' })
+      expect(validada.queryByRole('heading', { name: 'Video del incidente' })).toBeNull()
+      expect(validada.queryByLabelText('Agregar video')).not.toBeInTheDocument()
+    })
+
+    it('tecnicoDeOtraCuadrilla_loVeComoLasFotos', async () => {
+      base.idSesion = ID_TECNICO_SUR
+      videoDelIncidente(4, 'cruce.webm')
+      renderizarRuta('/instalaciones/4')
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver fotos de INC-0004' }))
+
+      expect(
+        await entrada('INC-0004').findByLabelText('Video del incidente: cruce.webm'),
+      ).toBeInTheDocument()
     })
   })
 

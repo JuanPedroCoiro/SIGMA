@@ -6,16 +6,25 @@ import '../pages/OrdenDetallePage.css'
 
 type Props = {
   idIncidente: number
+  /** Por defecto, «Video» (en el detalle de la OT, dentro de la sección del incidente). */
+  titulo?: string
   /** Si Operador y Jefatura pueden agregar el video acá. En el historial (HU-10), no. */
   permitirAgregar?: boolean
 }
 
 /**
- * El video del incidente (#119), junto a sus fotos. Lo ven los mismos que ven las fotos (el
- * backend lo controla). Operador y Jefatura pueden agregarlo después del registro si el incidente
- * no tiene uno, como las fotos (#85). Quien no puede agregar, sin video, no ve nada.
+ * El video del incidente (#119), junto a sus fotos: en el detalle de la OT y en el historial de la
+ * instalación (HU-10). Lo ven los mismos que ven las fotos (el backend lo controla). Se reproduce
+ * con los controles del navegador; `preload="metadata"` baja solo el comienzo, y al adelantarlo el
+ * navegador pide la parte que falta (Range, 206). Operador y Jefatura pueden agregarlo después del
+ * registro si el incidente no tiene uno, como las fotos (#85). Quien no puede agregar, sin video,
+ * no ve nada.
  */
-export function VideoDelIncidente({ idIncidente, permitirAgregar = true }: Props) {
+export function VideoDelIncidente({
+  idIncidente,
+  titulo = 'Video',
+  permitirAgregar = true,
+}: Props) {
   const sesion = useSesion()
   const autenticado = sesion.estado === 'autenticado'
   const puedeSubir =
@@ -32,9 +41,17 @@ export function VideoDelIncidente({ idIncidente, permitirAgregar = true }: Props
   if (!video.data && !puedeSubir) return null
   return (
     <>
-      <h3 className="orden-fotos-titulo">Video</h3>
+      <h3 className="orden-fotos-titulo">{titulo}</h3>
       {video.data ? (
-        <p className="campo-ayuda">{video.data.nombreOriginal}</p>
+        <video
+          className="orden-video"
+          src={video.data.url}
+          controls
+          preload="metadata"
+          aria-label={`Video del incidente: ${video.data.nombreOriginal}`}
+        >
+          <a href={video.data.url}>Bajar el video ({video.data.nombreOriginal})</a>
+        </video>
       ) : (
         <AgregarVideo idIncidente={idIncidente} onSubido={() => setAviso('Se adjuntó el video.')} />
       )}

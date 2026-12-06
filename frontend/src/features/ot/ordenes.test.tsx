@@ -446,13 +446,39 @@ describe('video del incidente en el detalle de la OT (#119)', () => {
     )
   })
 
-  it('conVideo_noPermiteAgregarOtro', async () => {
+  it('conVideo_seReproduceYNoPermiteAgregarOtro', async () => {
     base.idSesion = ID_OPERADOR
     agregarVideo()
     renderizarRuta('/ordenes/1')
 
-    expect(await screen.findByRole('heading', { name: 'Video' })).toBeInTheDocument()
+    const video = await screen.findByLabelText('Video del incidente: semaforo.mp4')
+    expect(video.tagName).toBe('VIDEO')
+    expect(video).toHaveAttribute(
+      'src',
+      `/api/v1/incidentes/${orden(1).idIncidente}/video/contenido`,
+    )
+    expect(video).toHaveAttribute('preload', 'metadata')
+    expect(video).toHaveAttribute('controls')
     expect(screen.queryByLabelText('Agregar video')).not.toBeInTheDocument()
+  })
+
+  it('tecnicoDeLaCuadrilla_veElVideo', async () => {
+    base.idSesion = ID_TECNICO_NORTE
+    agregarVideo()
+    renderizarRuta('/ordenes/1')
+
+    expect(await screen.findByLabelText('Video del incidente: semaforo.mp4')).toBeInTheDocument()
+  })
+
+  it('operador_alAgregarlo_pasaAVerseElReproductor', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/1')
+
+    fireEvent.change(await screen.findByLabelText('Agregar video'), {
+      target: { files: [new File([MP4], 'nuevo.mp4', { type: 'video/mp4' })] },
+    })
+
+    expect(await screen.findByLabelText('Video del incidente: nuevo.mp4')).toBeInTheDocument()
   })
 
   it('tecnicoDeLaCuadrilla_sinVideo_noVeNada', async () => {
