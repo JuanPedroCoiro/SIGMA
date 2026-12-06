@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import {
   obtenerProblemDetail,
   tipoProblema,
@@ -22,7 +23,13 @@ import {
   validarOrden,
 } from '../api/ordenesApi'
 import type { FotoParaCierre } from '../fotosCierre'
-import type { DatosAsignacion, DatosCierre, DatosPausa, OrdenTrabajoDetalle } from '../types'
+import type {
+  DatosAsignacion,
+  DatosCierre,
+  DatosPausa,
+  EstadoOT,
+  OrdenTrabajoDetalle,
+} from '../types'
 
 export const CLAVE_ORDENES = 'ordenes'
 
@@ -136,13 +143,18 @@ export function useCargaPorCuadrilla(fecha: string) {
   })
 }
 
-/** Si el error es «ya está En proceso»: el reintento de un inicio que ya se hizo (HU-07). */
-function yaEstabaEnProceso(error: unknown) {
+/** Si el error es una transición rechazada porque la OT ya está en `estado`. */
+function yaEstaba(error: unknown, estado: EstadoOT) {
   const problema = obtenerProblemDetail(error)
   return (
     tipoProblema(problema) === TIPOS_PROBLEMA.transicionInvalida &&
-    problema?.estadoActual === 'EN_PROCESO'
+    problema?.estadoActual === estado
   )
+}
+
+/** Si el pedido no tuvo respuesta: puede que haya llegado o no. */
+function sinRespuesta(error: unknown) {
+  return isAxiosError(error) && !error.response
 }
 
 /**
@@ -158,7 +170,8 @@ export function useIniciarOrden(id: number) {
       try {
         return await iniciarOrden(id)
       } catch (error) {
-        if (yaEstabaEnProceso(error)) return obtenerOrden(id)
+        // El reintento de un inicio que ya se hizo (HU-07).
+        if (yaEstaba(error, 'EN_PROCESO')) return obtenerOrden(id)
         throw error
       }
     },
@@ -174,19 +187,35 @@ export function useIniciarOrden(id: number) {
  * HU-20 (CU-2 1a): el técnico toma una OT pendiente para su cuadrilla. Si falla (otra cuadrilla la
  * tomó o la Jefatura la asignó al mismo tiempo), igual se recargan las listas: así deja de figurar
  * entre las pendientes sin asignar.
+ *
+ * Sin respuesta (#147) no se recargan: la tarjeta queda con «Reintentar». Si el primer pedido sí
+ * llegó, el reintento recibe «ya está Asignada»; si el técnico puede ver la OT, es de su
+ * cuadrilla (si no, el backend responde 403) y la toma se cuenta como hecha.
  */
 export function useTomarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
     ...SIN_ESPERAR_LA_RED,
-    mutationFn: () => tomarOrden(id),
+    mutationFn: async () => {
+      try {
+        return await tomarOrden(id)
+      } catch (error) {
+        if (yaEstaba(error, 'ASIGNADA')) {
+          const orden = await obtenerOrden(id).catch(() => null)
+          if (orden?.estado === 'ASIGNADA') return orden
+        }
+        throw error
+      }
+    },
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),
         queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
       ]),
-    onError: () => queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] }),
+    onError: (error) => {
+      if (!sinRespuesta(error)) return queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] })
+    },
   })
 }
 

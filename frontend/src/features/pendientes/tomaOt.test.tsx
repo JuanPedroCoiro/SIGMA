@@ -1,6 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw/http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
+import { servidor } from '../../mocks/servidor'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 import { cortarLaRed, volverLaRed } from '../../test/sinConexion'
@@ -105,6 +107,38 @@ describe('tomar una OT pendiente (HU-20, CU-2 1a)', () => {
       ),
     ).toBeVisible()
     expect(orden(3)).toMatchObject({ estado: 'ASIGNADA', idCuadrilla: 1 })
+  })
+
+  it('respuestaPerdida_elReintentoLoTomaComoExito', async () => {
+    // El primer pedido tomó la OT, pero la respuesta no llegó: el reintento recibe 400 ASIGNADA.
+    let intentos = 0
+    servidor.use(
+      http.post('/api/v1/ordenes/:id/tomar', () => {
+        intentos++
+        if (intentos > 1) return
+        Object.assign(orden(3), {
+          estado: 'ASIGNADA',
+          idCuadrilla: 1,
+          fechaEjecucion: hoyEnMontevideo(),
+        })
+        return HttpResponse.error()
+      }),
+    )
+    renderizarRuta('/mis-ots')
+    fireEvent.click(await screen.findByRole('button', { name: 'Tomar OT-0003' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar tomar OT-0003' }))
+
+    expect(
+      await screen.findByText(
+        'Tomaste OT-0003: quedó asignada a tu cuadrilla para hoy y ya está en tus OTs.',
+      ),
+    ).toBeVisible()
+    expect(intentos).toBe(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      await within(await bandeja()).findByRole('listitem', { name: 'OT-0003' }),
+    ).toBeInTheDocument()
   })
 
   it('sinCuadrilla_noPuedeTomar', async () => {
