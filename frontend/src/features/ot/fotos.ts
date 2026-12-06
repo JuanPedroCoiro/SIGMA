@@ -58,3 +58,10 @@ export function mensajeErrorFotos(error: unknown) {
 export function textoCantidadFotos(cantidad: number) {
   return cantidad === 1 ? '1 foto' : `${cantidad} fotos`
 }
+
+/** La frase que confirma cuántas fotos se adjuntaron, en singular o plural. */
+export function textoFotosAdjuntas(cantidad: number) {
+  return cantidad === 1
+    ? `Se adjuntó ${textoCantidadFotos(cantidad)}.`
+    : `Se adjuntaron ${textoCantidadFotos(cantidad)}.`
+}

@@ -21,7 +21,7 @@ import {
 } from '../components/registro-incidente/pasos'
 import { ResumenIncidente } from '../components/registro-incidente/ResumenIncidente'
 import { crearEsquemaIncidente, type CamposIncidente, type ValoresIncidente } from '../esquemas'
-import { mensajeErrorFotos, textoCantidadFotos, type FotoElegida } from '../fotos'
+import { mensajeErrorFotos, textoFotosAdjuntas, type FotoElegida } from '../fotos'
 import {
   useCategoriasFalla,
   useRegistrarIncidente,
@@ -178,7 +178,7 @@ function ResultadoRegistro({
             <Link to="/pendientes">Pendientes</Link>.
           </>
         )}
-        {fotosSubidas > 0 && ` Se adjuntaron ${textoCantidadFotos(fotosSubidas)}.`}
+        {fotosSubidas > 0 && ` ${textoFotosAdjuntas(fotosSubidas)}`}
         {videoSubido && ' Se adjuntó el video.'}
       </p>
       {errorFotos && (

@@ -620,7 +620,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
       pulsar('Reintentar subir las fotos')
 
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntaron 1 foto.')
+      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó 1 foto.')
       expect(fotosDelNuevoIncidente()).toHaveLength(1)
     })
 

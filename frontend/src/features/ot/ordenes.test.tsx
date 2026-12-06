@@ -389,7 +389,7 @@ describe('fotos del incidente en el detalle de la OT (#85)', () => {
       target: { files: [new File([JPEG], 'poste.jpg', { type: 'image/jpeg' })] },
     })
 
-    expect(await screen.findByText('Se adjuntaron 1 foto.')).toBeInTheDocument()
+    expect(await screen.findByText('Se adjuntó 1 foto.')).toBeInTheDocument()
     expect(await screen.findByRole('img', { name: 'poste.jpg' })).toBeInTheDocument()
     expect(base.fotos.filter((f) => f.idIncidente === orden(1).idIncidente)).toHaveLength(1)
   })
