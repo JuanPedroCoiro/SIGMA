@@ -13,6 +13,14 @@ function tecnicosActivos(idCuadrilla: number) {
   ).length
 }
 
+/** Las que la cuadrilla tiene entre manos: impiden desactivarla (#161). */
+function otsAbiertas(idCuadrilla: number) {
+  return base.ordenes.filter(
+    (o) =>
+      o.idCuadrilla === idCuadrilla && ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA'].includes(o.estado),
+  ).length
+}
+
 function respuesta(cuadrilla: CuadrillaSimulada) {
   return { ...cuadrilla, tecnicosActivos: tecnicosActivos(cuadrilla.id) }
 }
@@ -122,6 +130,14 @@ export const handlersCuadrillas = [
         `La cuadrilla ${cuadrilla.nombre} tiene ${cantidad} ${tecnicos}. ` +
           'Primero cambialos de cuadrilla.',
       )
+    }
+    const abiertas = otsAbiertas(cuadrilla.id)
+    if (abiertas > 0) {
+      const ots =
+        abiertas === 1
+          ? 'OT abierta. Reasignala o liberala primero.'
+          : 'OTs abiertas. Reasignalas o liberalas primero.'
+      return reglaNegocio(`La cuadrilla ${cuadrilla.nombre} tiene ${abiertas} ${ots}`)
     }
     cuadrilla.activa = false
     guardarBase()

@@ -227,7 +227,7 @@ class UsuarioControllerTest {
                 "Juan", "juan@ciemsa.com", passwordEncoder.encode(CONTRASENA), Rol.TECNICO, norte));
     juan.darDeBaja();
     usuarioRepository.save(juan);
-    norte.desactivar(0);
+    norte.desactivar(0, 0);
     cuadrillaRepository.save(norte);
 
     mvc.perform(post(USUARIOS + "/" + juan.getId() + "/activar").with(user(jefa)).with(csrf()))

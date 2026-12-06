@@ -141,6 +141,20 @@ describe('cuadrillas (#49)', () => {
     expect(cuadrilla(ID_NORTE).activa).toBe(true)
   })
 
+  it('desactivar_conOtsAbiertas_muestraElMensajeYSigueActiva', async () => {
+    // Oeste no tiene técnicos; se le pasa una OT asignada (#161).
+    base.ordenes.find((o) => o.estado === 'ASIGNADA')!.idCuadrilla = ID_OESTE
+    renderizarRuta('/cuadrillas')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Desactivar Cuadrilla Oeste' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desactivar' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'La cuadrilla Cuadrilla Oeste tiene 1 OT abierta. Reasignala o liberala primero.',
+    )
+    expect(cuadrilla(ID_OESTE).activa).toBe(true)
+  })
+
   it('activar_cuadrillaInactiva_quedaActiva', async () => {
     renderizarRuta('/cuadrillas')
 
