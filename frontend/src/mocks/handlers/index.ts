@@ -3,6 +3,7 @@ import { sinSesion, usuarioEnSesion } from '../problemas'
 import { handlersCategorias } from './categorias'
 import { handlersCuadrillas } from './cuadrillas'
 import { handlersInstalaciones } from './instalaciones'
+import { handlersMapa } from './mapa'
 import { handlersOrdenes } from './ordenes'
 import { handlersSesion } from './sesion'
 import { handlersUsuarios } from './usuarios'
@@ -30,6 +31,7 @@ export const handlers = [
   ...handlersUsuarios,
   ...handlersCuadrillas,
   ...handlersInstalaciones,
+  ...handlersMapa,
   ...handlersOrdenes,
   ...handlersPendientes,
   ...handlersInicio,

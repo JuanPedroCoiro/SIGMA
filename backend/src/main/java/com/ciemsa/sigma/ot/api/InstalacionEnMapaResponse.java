@@ -6,13 +6,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 /**
- * Una instalación en el mapa (HU-11): su marcador ({@code color}) y la ficha emergente ({@code
- * fallasAbiertas} y {@code proximoVencimiento}, null si no hay ninguna fecha límite corriendo).
+ * Una instalación en el mapa (HU-11): su marcador ({@code color}), el filtro por {@code rutaZona} y
+ * la ficha emergente ({@code fallasAbiertas} y {@code proximoVencimiento}, null si no hay ninguna
+ * fecha límite corriendo).
  */
 public record InstalacionEnMapaResponse(
     Long id,
     String codigo,
     String nombre,
+    String rutaZona,
     BigDecimal latitud,
     BigDecimal longitud,
     ColorMapa color,
@@ -24,6 +26,7 @@ public record InstalacionEnMapaResponse(
         instalacion.id(),
         instalacion.codigo(),
         instalacion.nombre(),
+        instalacion.rutaZona(),
         instalacion.latitud(),
         instalacion.longitud(),
         instalacion.color(),

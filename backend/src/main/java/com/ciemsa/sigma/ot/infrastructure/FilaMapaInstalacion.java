@@ -12,6 +12,7 @@ public record FilaMapaInstalacion(
     Long id,
     String codigo,
     String nombre,
+    String rutaZona,
     BigDecimal latitud,
     BigDecimal longitud,
     long fallasAbiertas,

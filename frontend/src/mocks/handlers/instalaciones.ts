@@ -112,8 +112,8 @@ async function textoDelArchivo(request: Request) {
   return parte.slice(parte.indexOf('\r\n\r\n') + 4).replace(/\r\n$/, '')
 }
 
-/** Como EstadoOT.EN_CURSO. */
-const EN_CURSO = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
+/** Como EstadoOT.EN_CURSO. También lo usa el mapa (handlers/mapa.ts). */
+export const EN_CURSO = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 
 /** La simulada sin reglas de SLA es de otro organismo; las demás, de MTOP. */
 function organismoDe(instalacion: InstalacionSimulada) {
