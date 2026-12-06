@@ -35,17 +35,17 @@ export const rutas: RouteObject[] = [
             element: <RutaProtegida roles={['JEFATURA', 'OPERADOR']} />,
             children: [
               { path: 'instalaciones', element: <InstalacionesPage /> },
-              // Pantalla del mapa (HU-11, PoC #48). El Técnico se suma si #138 lo decide.
-              { path: 'mapa', element: <MapaPage /> },
               { path: 'pendientes', element: <PendientesPage /> },
               { path: 'incidentes/nuevo', element: <RegistrarIncidentePage /> },
             ],
           },
           {
             // El técnico solo ve las OTs de su cuadrilla: lo verifica el backend. La ficha de la
-            // instalación es para todos (HU-10); el listado de instalaciones, no.
+            // instalación es para todos (HU-10); el listado de instalaciones, no. El mapa con los
+            // colores (HU-11) también lo ve el técnico (decisión del 05/12, #138).
             element: <RutaProtegida roles={['JEFATURA', 'OPERADOR', 'TECNICO']} />,
             children: [
+              { path: 'mapa', element: <MapaPage /> },
               { path: 'ordenes/:id', element: <OrdenDetallePage /> },
               { path: 'instalaciones/:id', element: <FichaInstalacionPage /> },
             ],
