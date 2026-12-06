@@ -10,6 +10,24 @@ export type Instalacion = {
   longitud: number
 }
 
+/**
+ * Color de la instalación en el mapa (HU-11, RF-3), con prioridad rojo > amarillo > gris > verde:
+ * plazo vencido, falla en curso en plazo (o sin SLA), solo fallas en espera de un tercero, sin
+ * fallas. Las preventivas no colorean.
+ */
+export type ColorMapa = 'ROJO' | 'AMARILLO' | 'GRIS' | 'VERDE'
+
+/**
+ * GET /api/v1/mapa/instalaciones (HU-11, CU-20, #146): las activas con su estado, sin paginar.
+ * `proximoVencimiento` es la fecha límite más próxima de las que corren (puede haber pasado); null
+ * si ninguna corre o ninguna tiene SLA.
+ */
+export type InstalacionEnMapa = Instalacion & {
+  color: ColorMapa
+  fallasAbiertas: number
+  proximoVencimiento: string | null
+}
+
 /** Error de una fila de la planilla; `fila` es la línea del archivo, contando el encabezado. */
 export type ErrorFila = {
   fila: number
