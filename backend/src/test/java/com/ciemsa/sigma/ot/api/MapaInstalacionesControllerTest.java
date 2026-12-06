@@ -275,7 +275,7 @@ class MapaInstalacionesControllerTest {
         true,
         ot -> {
           cerrar(ot);
-          ot.validar(AHORA);
+          ot.validar("Sin enlace", AHORA);
         });
     ordenTrabajoRepository.save(
         OrdenTrabajo.preventiva(id, "Mantenimiento preventivo", HOY, AHORA));

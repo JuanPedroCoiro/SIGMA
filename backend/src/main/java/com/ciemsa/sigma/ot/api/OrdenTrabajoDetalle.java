@@ -7,6 +7,7 @@ import com.ciemsa.sigma.ot.domain.MomentoFoto;
 import com.ciemsa.sigma.ot.domain.MotivoPausa;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.PausaOT;
+import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
 import com.ciemsa.sigma.ot.domain.TiemposOT;
 import com.ciemsa.sigma.ot.domain.TipoOT;
 import java.time.Instant;
@@ -54,6 +55,8 @@ public record OrdenTrabajoDetalle(
     List<DetalleOt.Tramo> tramos,
     Boolean cerradaEnPlazo,
     Observacion observacion,
+    Verificacion verificacion,
+    String motivoSinVerificacion,
     Instant validadaEn,
     List<MomentoFoto> fotosFaltantes,
     boolean puedeOperar) {
@@ -85,6 +88,8 @@ public record OrdenTrabajoDetalle(
         detalle.tramos(),
         ot.cerradaEnPlazo(),
         Observacion.de(ot),
+        Verificacion.de(ot),
+        ot.getMotivoSinVerificacion(),
         ot.getValidadaEn(),
         detalle.fotosFaltantes(),
         detalle.puedeOperar());
@@ -100,6 +105,21 @@ public record OrdenTrabajoDetalle(
       return ot.getMotivoObservacion() == null
           ? null
           : new Observacion(ot.getMotivoObservacion(), ot.getObservadaEn());
+    }
+  }
+
+  /**
+   * La verificación remota del último cierre (HU-09, CU-5 3b). Null si no se verificó: la Jefatura
+   * tiene que indicar el motivo para validar.
+   */
+  public record Verificacion(
+      ResultadoVerificacion resultado, String comentario, Instant verificadaEn) {
+
+    static Verificacion de(OrdenTrabajo ot) {
+      return ot.getResultadoVerificacion() == null
+          ? null
+          : new Verificacion(
+              ot.getResultadoVerificacion(), ot.getComentarioVerificacion(), ot.getVerificadaEn());
     }
   }
 

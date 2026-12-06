@@ -3,6 +3,7 @@ package com.ciemsa.sigma.ot.application;
 import com.ciemsa.sigma.ot.domain.FotosFaltantesException;
 import com.ciemsa.sigma.ot.domain.MomentoFoto;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
+import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import java.time.Clock;
@@ -35,9 +36,11 @@ public class ValidacionOtService {
    * Después, 409 /errores/fotos-faltantes con {@code momentosFaltantes}, salvo que {@code
    * aceptarSinFotos} confirme que se valida igual. Si la OT no está cerrada, no hay fotos que
    * advertir ({@link ArmadorDetalleOt#fotosFaltantes} da vacía) y validar responde 400 con su
-   * estado.
+   * estado. 3b: sin una verificación «comunica», 409 /errores/verificacion-faltante salvo que venga
+   * {@code motivoSinVerificacion}.
    */
-  public DetalleOt validar(Long idOrdenTrabajo, boolean aceptarSinFotos) {
+  public DetalleOt validar(
+      Long idOrdenTrabajo, boolean aceptarSinFotos, String motivoSinVerificacion) {
     OrdenTrabajo ot = accesoOt.buscarParaModificar(idOrdenTrabajo);
     Instant ahora = Instant.now(clock);
     if (!aceptarSinFotos) {
@@ -46,7 +49,7 @@ public class ValidacionOtService {
         throw new FotosFaltantesException(faltantes);
       }
     }
-    ot.validar(ahora);
+    ot.validar(motivoSinVerificacion, ahora);
     return guardarYPublicar(ot, ahora);
   }
 
@@ -55,6 +58,18 @@ public class ValidacionOtService {
     OrdenTrabajo ot = accesoOt.buscarParaModificar(idOrdenTrabajo);
     Instant ahora = Instant.now(clock);
     ot.observar(motivo, ahora);
+    return guardarYPublicar(ot, ahora);
+  }
+
+  /**
+   * 3b: el Operador o la Jefatura verifica desde el centro de monitoreo si el cruce comunica. «No
+   * comunica» devuelve la OT a Asignada, a la misma cuadrilla.
+   */
+  public DetalleOt verificar(
+      Long idOrdenTrabajo, ResultadoVerificacion resultado, String comentario) {
+    OrdenTrabajo ot = accesoOt.buscarParaModificar(idOrdenTrabajo);
+    Instant ahora = Instant.now(clock);
+    ot.verificar(resultado, comentario, ahora);
     return guardarYPublicar(ot, ahora);
   }
 

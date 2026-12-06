@@ -206,7 +206,8 @@ class OrdenTrabajoTest {
     ReflectionTestUtils.setField(ot, "id", 5L);
     ot.extraerEventos(USUARIO);
 
-    assertThatThrownBy(() -> ot.validar(INICIO)).isInstanceOf(TransicionInvalidaException.class);
+    assertThatThrownBy(() -> ot.validar("Sin enlace", INICIO))
+        .isInstanceOf(TransicionInvalidaException.class);
     assertThat(ot.extraerEventos(USUARIO)).isEmpty();
   }
 
@@ -369,6 +370,183 @@ class OrdenTrabajoTest {
     assertThat(ot.getMotivoObservacion()).isEqualTo("Falta la foto del después");
   }
 
+  // --- Verificación remota (HU-09, CU-5 3b) ---
+
+  @Test
+  void verificar_comunica_guardaElResultadoYSigueCerrada() {
+    OrdenTrabajo ot = cerrada();
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, "  Comunica desde las 10  ", verificada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isEqualTo(ResultadoVerificacion.COMUNICA);
+    assertThat(ot.getComentarioVerificacion()).isEqualTo("Comunica desde las 10");
+    assertThat(ot.getVerificadaEn()).isEqualTo(verificada);
+    assertThat(ot.getMotivoObservacion()).isNull();
+  }
+
+  @Test
+  void verificar_comentarioEnBlanco_quedaSinComentario() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, "   ", INICIO.plusSeconds(120));
+
+    assertThat(ot.getComentarioVerificacion()).isNull();
+  }
+
+  @Test
+  void verificar_noComunica_vuelveAAsignadaALaMismaCuadrillaConElMotivo() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(
+        ResultadoVerificacion.NO_COMUNICA, "Sin respuesta al ping", INICIO.plusSeconds(120));
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.ASIGNADA);
+    assertThat(ot.getIdCuadrilla()).isEqualTo(7L);
+    assertThat(ot.getMotivoObservacion())
+        .isEqualTo("Verificación remota: no comunica. Sin respuesta al ping");
+    assertThat(ot.getObservadaEn()).isEqualTo(INICIO.plusSeconds(120));
+  }
+
+  @Test
+  void verificar_noComunicaSinComentario_motivoSoloConElPrefijo() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, null, INICIO.plusSeconds(120));
+
+    assertThat(ot.getMotivoObservacion()).isEqualTo("Verificación remota: no comunica.");
+  }
+
+  @Test
+  void verificar_comentarioMaximo_elMotivoEntraEnLaObservacion() {
+    OrdenTrabajo ot = cerrada();
+    String comentario = "x".repeat(OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION);
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, comentario, INICIO.plusSeconds(120));
+
+    assertThat(ot.getMotivoObservacion()).hasSizeLessThanOrEqualTo(500).endsWith(comentario);
+  }
+
+  @Test
+  void verificar_comentarioDeMasDe450_lanzaReglaNegocioYNoCambia() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    String largo = "x".repeat(OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION + 1);
+
+    assertThatThrownBy(
+            () -> ot.verificar(ResultadoVerificacion.NO_COMUNICA, largo, INICIO.plusSeconds(120)))
+        .isInstanceOf(ReglaNegocioException.class);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.extraerEventos(4L)).isEmpty();
+  }
+
+  @Test
+  void extraerEventos_verificarComunica_soloOrdenVerificada() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, null, verificada);
+
+    assertThat(ot.extraerEventos(4L))
+        .containsExactly(
+            new OrdenVerificada(99L, ResultadoVerificacion.COMUNICA, null, 4L, verificada));
+  }
+
+  @Test
+  void extraerEventos_verificarNoComunica_cambioDeEstadoYOrdenVerificadaSinOrdenObservada() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, " Apagado ", verificada);
+
+    assertThat(ot.extraerEventos(4L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.ASIGNADA, 4L, verificada),
+            new OrdenVerificada(99L, ResultadoVerificacion.NO_COMUNICA, "Apagado", 4L, verificada));
+  }
+
+  @Test
+  void validar_sinVerificacionNiMotivo_lanzaVerificacionFaltanteYNoCambia() {
+    OrdenTrabajo ot = cerrada();
+
+    for (String motivo : new String[] {null, "   "}) {
+      assertThatThrownBy(() -> ot.validar(motivo, INICIO.plusSeconds(120)))
+          .isInstanceOf(VerificacionFaltanteException.class)
+          .extracting("tipo")
+          .isEqualTo("verificacion-faltante");
+    }
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getValidadaEn()).isNull();
+  }
+
+  @Test
+  void validar_sinVerificacionConMotivo_loGuardaYPublicaOrdenValidadaSinVerificacion() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(120);
+
+    ot.validar("  El cruce no tiene enlace  ", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getMotivoSinVerificacion()).isEqualTo("El cruce no tiene enlace");
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada),
+            new OrdenValidadaSinVerificacion(99L, "El cruce no tiene enlace", 1L, validada));
+  }
+
+  @Test
+  void validar_motivoDeMasDe500_lanzaReglaNegocio() {
+    OrdenTrabajo ot = cerrada();
+
+    assertThatThrownBy(() -> ot.validar("x".repeat(501), INICIO.plusSeconds(120)))
+        .isInstanceOf(ReglaNegocioException.class);
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  @Test
+  void validar_conComunica_ignoraElMotivoYSoloCambiaElEstado() {
+    OrdenTrabajo ot = cerrada();
+    ot.verificar(ResultadoVerificacion.COMUNICA, null, INICIO.plusSeconds(120));
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(180);
+
+    ot.validar("No hacía falta", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getMotivoSinVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada));
+  }
+
+  @Test
+  void noComunicaYCerrarDeNuevo_laVerificacionAnteriorSeBorra() {
+    OrdenTrabajo ot = cerrada();
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, "Apagado", INICIO.plusSeconds(120));
+    ot.iniciar(INICIO.plusSeconds(180));
+
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(240));
+
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.getComentarioVerificacion()).isNull();
+    assertThat(ot.getVerificadaEn()).isNull();
+    assertThatThrownBy(() -> ot.validar(null, INICIO.plusSeconds(300)))
+        .isInstanceOf(VerificacionFaltanteException.class);
+  }
+
   @Test
   void cerradaEnPlazo_justoEnElLimite_cumple() {
     OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
@@ -387,7 +565,7 @@ class OrdenTrabajoTest {
     ot.iniciar(INICIO);
     ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.plusSeconds(1));
 
-    ot.validar(LIMITE.plusSeconds(60));
+    ot.validar("Sin enlace", LIMITE.plusSeconds(60));
 
     assertThat(ot.cerradaEnPlazo()).isFalse();
   }
@@ -465,6 +643,13 @@ class OrdenTrabajoTest {
     OrdenTrabajo ot = correctiva(null);
     ot.asignar(7L, FECHA, INICIO);
     ot.iniciar(INICIO);
+    return ot;
+  }
+
+  /** En proceso con la cuadrilla 7 y cerrada técnicamente un minuto después del inicio. */
+  private static OrdenTrabajo cerrada() {
+    OrdenTrabajo ot = enProceso();
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
     return ot;
   }
 

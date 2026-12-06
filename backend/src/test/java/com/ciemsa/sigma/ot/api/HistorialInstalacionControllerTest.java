@@ -116,7 +116,7 @@ class HistorialInstalacionControllerTest {
             idInstalacion,
             ot -> {
               cerrar(ot, horasAtras(2), "Lámpara quemada");
-              ot.validar(horasAtras(2));
+              ot.validar("Sin enlace", horasAtras(2));
             });
     anulada =
         guardarCorrectiva(idInstalacion, ot -> ot.anular("Duplicada", jefatura.getId(), ahora));

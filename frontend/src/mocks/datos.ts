@@ -8,6 +8,7 @@ import type {
   OrigenIncidente,
   PausaOT,
   Prioridad,
+  Verificacion,
 } from '../features/ot/types'
 import { hoyEnMontevideo } from '../shared/lib/fechas'
 import type { Rol } from '../shared/lib/roles'
@@ -88,6 +89,10 @@ export type OrdenSimulada = {
   observacion?: Observacion | null
   /** Cuándo se validó (HU-09); sin validar, no está o es null. */
   validadaEn?: string | null
+  /** La verificación remota del último cierre (CU-5 3b); sin verificar, no está o es null. */
+  verificacion?: Verificacion | null
+  /** Por qué se validó sin una verificación «comunica» (3b). */
+  motivoSinVerificacion?: string | null
 }
 
 export type CierreSimulado = CierreTecnico & { idOperacion: string }

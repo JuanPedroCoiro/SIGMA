@@ -6,11 +6,18 @@ import {
   type MotivoPausa,
   type OrdenTrabajoDetalle,
   type PausaOT,
+  type ResultadoVerificacion,
   type TramoOT,
 } from '../../features/ot/types'
 import { TIPOS_PROBLEMA, type ErrorCampo } from '../../shared/api/problemDetail'
 import { MAXIMO_FOTOS_CIERRE } from '../../features/ot/fotosCierre'
-import { MOMENTOS_FOTO, type DatosCierre, type MomentoFoto } from '../../features/ot/types'
+import {
+  LARGO_MAXIMO_COMENTARIO_VERIFICACION,
+  LARGO_MAXIMO_OBSERVACION,
+  MOMENTOS_FOTO,
+  type DatosCierre,
+  type MomentoFoto,
+} from '../../features/ot/types'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import {
   base,
@@ -158,6 +165,8 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     },
     cerradaEnPlazo: cumplePlazo(orden),
     observacion: orden.observacion ?? null,
+    verificacion: orden.verificacion ?? null,
+    motivoSinVerificacion: orden.motivoSinVerificacion ?? null,
     validadaEn: orden.validadaEn ?? null,
     fotosFaltantes: orden.estado === 'CERRADA_TECNICA' ? fotosFaltantes(orden) : [],
     tramos: tramosDe(orden),
@@ -580,18 +589,30 @@ export const handlersOrdenes = [
       observaciones: datos.observaciones?.trim() || null,
       cerradaEn: ahora,
     }
+    // La verificación era del cierre anterior (CU-5 3b).
+    orden.verificacion = null
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),
 
   // HU-09 (CU-5): Cerrada técnica → Validada. 3a: sin la foto Antes o Después, 409 salvo que se
-  // confirme con aceptarSinFotos.
+  // confirme con aceptarSinFotos. 3b: sin una verificación «comunica», 409 salvo que venga
+  // motivoSinVerificacion (se ignora si la hay).
   http.post('/api/v1/ordenes/:id/validar', async ({ params, request }) => {
     const { rechazo, orden } = ordenDeLaJefatura(params.id)
     if (rechazo) return rechazo
     const texto = await request.text()
-    const { aceptarSinFotos = false } = (texto ? JSON.parse(texto) : {}) as {
+    const { aceptarSinFotos = false, motivoSinVerificacion } = (texto ? JSON.parse(texto) : {}) as {
       aceptarSinFotos?: boolean
+      motivoSinVerificacion?: string
+    }
+    if ((motivoSinVerificacion?.length ?? 0) > LARGO_MAXIMO_OBSERVACION) {
+      const errores: ErrorCampo[] = [
+        { campo: 'motivoSinVerificacion', mensaje: 'El motivo admite hasta 500 caracteres.' },
+      ]
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
     }
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('validar', orden)
     const faltantes = fotosFaltantes(orden)
@@ -605,8 +626,18 @@ export const handlersOrdenes = [
         { momentosFaltantes: faltantes },
       )
     }
+    const verificada = orden.verificacion?.resultado === 'COMUNICA'
+    if (!verificada && !motivoSinVerificacion?.trim()) {
+      return problema(
+        409,
+        TIPOS_PROBLEMA.verificacionFaltante,
+        'Conflicto con el estado actual',
+        'El Operador no verificó que el cruce comunique. Indicá el motivo para validarla igual.',
+      )
+    }
     orden.estado = 'VALIDADA'
     orden.validadaEn = new Date().toISOString()
+    orden.motivoSinVerificacion = verificada ? null : motivoSinVerificacion!.trim()
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),
@@ -628,6 +659,48 @@ export const handlersOrdenes = [
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('observar', orden)
     orden.estado = 'ASIGNADA'
     orden.observacion = { motivo: motivo.trim(), observadaEn: new Date().toISOString() }
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-09 (CU-5 3b), como VerificacionOtController: Operador o Jefatura, solo desde Cerrada
+  // técnica. «No comunica» vuelve a Asignada, a la misma cuadrilla, con el motivo como observación.
+  http.post('/api/v1/ordenes/:id/verificacion', async ({ params, request }) => {
+    const usuario = usuarioEnSesion()
+    if (!usuario) return sinSesion()
+    if (usuario.rol !== 'OPERADOR' && usuario.rol !== 'JEFATURA') return sinPermiso()
+    const { resultado, comentario } = (await request.json()) as {
+      resultado?: ResultadoVerificacion
+      comentario?: string
+    }
+    const errores: ErrorCampo[] = []
+    if (resultado !== 'COMUNICA' && resultado !== 'NO_COMUNICA') {
+      errores.push({ campo: 'resultado', mensaje: 'Indicá si el cruce comunica.' })
+    }
+    if ((comentario?.length ?? 0) > LARGO_MAXIMO_COMENTARIO_VERIFICACION) {
+      errores.push({ campo: 'comentario', mensaje: 'El comentario admite hasta 450 caracteres.' })
+    }
+    if (errores.length > 0) {
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
+    }
+    const orden = base.ordenes.find((o) => o.id === Number(params.id))
+    if (!orden) {
+      return problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.')
+    }
+    if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('verificar', orden)
+    const ahora = new Date().toISOString()
+    const limpio = comentario?.trim() || null
+    orden.verificacion = { resultado: resultado!, comentario: limpio, verificadaEn: ahora }
+    if (resultado === 'NO_COMUNICA') {
+      const prefijo = 'Verificación remota: no comunica.'
+      orden.estado = 'ASIGNADA'
+      orden.observacion = {
+        motivo: limpio ? `${prefijo} ${limpio}` : prefijo,
+        observadaEn: ahora,
+      }
+    }
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),

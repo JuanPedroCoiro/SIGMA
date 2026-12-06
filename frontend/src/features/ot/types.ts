@@ -104,6 +104,13 @@ export type OrdenTrabajoDetalle = {
   cerradaEnPlazo: boolean | null
   /** La última observación de la Jefatura (HU-09, CU-5 4a); null si nunca se observó. */
   observacion: Observacion | null
+  /**
+   * La verificación remota del último cierre (HU-09, CU-5 3b); null si no se verificó. Al volver a
+   * cerrarse se borra.
+   */
+  verificacion: Verificacion | null
+  /** Por qué la Jefatura validó sin una verificación «comunica» (3b); null si no hizo falta. */
+  motivoSinVerificacion: string | null
   /** Cuándo la aprobó la Jefatura (HU-09); null si no se validó. */
   validadaEn: string | null
   /**
@@ -128,6 +135,39 @@ export type Observacion = {
 
 /** Largo máximo del motivo de una observación (OrdenTrabajo.LARGO_MAXIMO_OBSERVACION). */
 export const LARGO_MAXIMO_OBSERVACION = 500
+
+/** Lo que vio el Operador desde el centro de monitoreo (HU-09, CU-5 3b). */
+export type ResultadoVerificacion = 'COMUNICA' | 'NO_COMUNICA'
+
+export const ETIQUETA_RESULTADO_VERIFICACION: Record<ResultadoVerificacion, string> = {
+  COMUNICA: 'Comunica',
+  NO_COMUNICA: 'No comunica',
+}
+
+/** La verificación remota del último cierre, como OrdenTrabajoDetalle.Verificacion. */
+export type Verificacion = {
+  resultado: ResultadoVerificacion
+  comentario: string | null
+  verificadaEn: string
+}
+
+/**
+ * Largo máximo del comentario de la verificación (OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION):
+ * con «no comunica» se suma al motivo que ve la cuadrilla, que admite 500.
+ */
+export const LARGO_MAXIMO_COMENTARIO_VERIFICACION = 450
+
+/** Lo que manda «Verificación remota» (VerificarOtRequest). */
+export type DatosVerificacion = {
+  resultado: ResultadoVerificacion
+  comentario?: string
+}
+
+/** Lo que manda «Validar» (ValidarOtRequest): las confirmaciones de 3a y 3b. */
+export type DatosValidacion = {
+  aceptarSinFotos: boolean
+  motivoSinVerificacion?: string
+}
 
 /** El cierre técnico de la OT, como lo devuelve OrdenTrabajoDetalle.Cierre. */
 export type CierreTecnico = {

@@ -16,6 +16,7 @@ public enum AccionAuditada {
   REANUDACION,
   LIBERACION,
   OBSERVACION,
+  VERIFICACION,
   ANULACION,
   // Usuario y cuadrilla
   ALTA,

@@ -648,7 +648,7 @@ class FotosIncidenteControllerTest {
     ot.cerrarTecnicamente(
         new CierreTecnico("Lámpara quemada", "Cambio de lámpara", null), UUID.randomUUID(), ahora);
     if (estado == EstadoOT.VALIDADA) {
-      ot.validar(ahora);
+      ot.validar("Sin enlace", ahora);
     }
   }
 }
