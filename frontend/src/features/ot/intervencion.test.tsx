@@ -144,6 +144,28 @@ describe('intervención del técnico (HU-07)', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
+    it('navegadorSinConexion_avisaYOfreceReintentar', async () => {
+      renderizarRuta('/mis-ots/1')
+      const boton = await screen.findByRole('button', { name: 'Iniciar intervención de OT-0001' })
+      cortarLaRed('/api/v1/ordenes/:id/iniciar')
+
+      fireEvent.click(boton)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No hay conexión. Cuando tengas señal, tocá «Reintentar».',
+      )
+      const reintentar = screen.getByRole('button', { name: 'Reintentar el inicio de OT-0001' })
+      expect(reintentar).toHaveTextContent('Reintentar')
+      expect(orden(1).estado).toBe('ASIGNADA')
+
+      volverLaRed()
+      fireEvent.click(reintentar)
+
+      expect(await screen.findByRole('form', { name: 'Cierre técnico' })).toBeVisible()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(orden(1).estado).toBe('EN_PROCESO')
+    })
+
     it('reasignada_avisaQueYaNoEsDeSuCuadrilla', async () => {
       renderizarRuta('/mis-ots/1')
       const boton = await screen.findByRole('button', { name: 'Iniciar intervención de OT-0001' })
