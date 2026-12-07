@@ -10,6 +10,34 @@ services:
       - '5432:5432'
     volumes:
       - sigma_data:/var/lib/postgresql
+  # La aplicación completa en un contenedor (#96), como en el servidor: la imagen del Dockerfile de
+  # la raíz, perfil prod y catálogos ficticios. No arranca con `up -d` a secas (es para probar el
+  # deploy): docker compose -f docker/docker-compose.yml --profile app up -d --build
+  # Usa su propia base, sigma_app, en el mismo PostgreSQL: la de desarrollo tiene los datos de
+  # db/datos-dev y las migraciones de develop, que el perfil prod rechaza. Crearla una vez:
+  # docker exec sigma-db createdb -U sigma_user sigma_app
+  app:
+    build:
+      context: ..
+    image: sigma:local
+    container_name: sigma-app
+    profiles: ['app']
+    depends_on:
+      - postgres
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sigma_app
+      POSTGRES_USER: ${POSTGRES_USER:-sigma_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sigma_password}
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/datos-prueba
+      # En local no hay HTTPS (ver application-prod.properties).
+      SIGMA_COOKIE_SEGURA: 'false'
+      # Primera Jefatura (JefaturaInicial), desde docker/.env, que no se sube al repo.
+      SIGMA_JEFATURA_CORREO: ${SIGMA_JEFATURA_CORREO:-}
+      SIGMA_JEFATURA_CONTRASENA: ${SIGMA_JEFATURA_CONTRASENA:-}
+    ports:
+      - '8081:8080'
+    volumes:
+      - sigma_archivos:/var/sigma/archivos
 volumes:
   sigma_data:
   # Fotos de incidentes y cierres. Lo monta el servicio del backend (#96) en la ruta de

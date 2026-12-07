@@ -499,7 +499,7 @@ Configuración de Spring Security elegida para RF-20 y RNF-3, verificada de punt
 | Bloqueo (CU-12 4c) | 5 intentos fallidos seguidos → 15 min (`sigma.seguridad.duracion-bloqueo`). Lo cuenta `IntentosIngresoListener` con los eventos de Spring Security; la regla está en `Usuario` | `IntentosIngresoListener`, `Usuario` |
 | Orden de los chequeos | Bloqueo antes de la contraseña (423 aunque sea correcta); cuenta desactivada después (solo se revela con la contraseña correcta) | `SecurityConfig.authenticationProvider` |
 | Errores 401 y 403 | Los errores de los filtros pasan por `ManejadorErroresSeguridad` al `GlobalExceptionHandler`: `sin-sesion`, `credenciales`, `cuenta-desactivada`, `usuario-bloqueado` (423), `sin-permiso` y `csrf` | `ManejadorErroresSeguridad` |
-| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping` y `/actuator/health`. Todo lo demás exige sesión | `SecurityConfig` |
+| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping` y `/actuator/health`. El resto de `/api/**` y `/actuator/**` exige sesión. El frontend (`index.html` y sus assets) es público desde #96: no tiene datos, solo pide la API | `SecurityConfig` |
 | Usuario actual | Los servicios usan `UsuarioActual` (`id()`, `rol()`), sin depender de Spring Security | `UsuarioActualSesion` |
 
 Reglas para lo que venga:
@@ -507,7 +507,8 @@ Reglas para lo que venga:
 - Todo endpoint nuevo exige sesión por defecto. Si además depende del rol, lleva `@PreAuthorize` en la clase o en el método, y **los métodos con `@PreAuthorize` o `@Transactional` van `public`**: con métodos de paquete, el proxy puede no aplicarlos, sin ningún aviso. Cada endpoint restringido tiene un test que verifica el 403 con otro rol.
 - Ningún pedido que modifica datos se excluye del CSRF, tampoco el login.
 - El frontend llama siempre con el `cliente` compartido (envía la cookie y el token). Después del login **y del logout** vuelve a pedir `GET /api/v1/sesion`: así carga el estado real y recibe el token CSRF nuevo, que Spring renueva en los dos casos.
-- Pendiente: `server.servlet.session.cookie.secure=true` en el perfil del servidor (deploy) y cortar la sesión de un usuario en el momento en que se lo desactiva (fuera del sprint 1).
+- La cookie `Secure` en el servidor quedó en el perfil `prod` (#96, ver «Despliegue»).
+- Pendiente: cortar la sesión de un usuario en el momento en que se lo desactiva (fuera del sprint 1).
 
 ## Logs técnicos (#95)
 
@@ -534,6 +535,42 @@ Reglas para lo que venga:
 - Una excepción que ya maneja `GlobalExceptionHandler` no se loguea de nuevo donde se lanza: el manejador decide el nivel.
 - Usar `@Slf4j` de Lombok y los parámetros de SLF4J (`log.info("OT {} asignada", id)`), nunca la concatenación de strings.
 - El servidor arranca con `SPRING_PROFILES_ACTIVE=prod` (#96).
+
+## Despliegue (#96)
+
+Primer despliegue al ambiente de testing (08/12), a partir de lo que hay en `main`. Sigue lo pedido en el Taller de Deploy (27/10): una imagen que se arma igual en cualquier lado, sin estado adentro y configurada desde afuera.
+
+**Decisión:** una sola imagen y un solo origen. Spring Boot sirve la API y también el frontend ya compilado. Al ser el mismo origen no hace falta CORS, y la cookie de sesión y el token CSRF funcionan igual que en desarrollo, donde el proxy de Vite logra lo mismo.
+
+```text
+navegador ──HTTPS──> proxy de la plataforma ──HTTP──> contenedor sigma (:8080) ──> PostgreSQL 18
+                                                       ├── /api/v1/**  API REST
+                                                       ├── /actuator/health
+                                                       ├── /**         frontend (classpath:/static)
+                                                       └── volumen /var/sigma/archivos (fotos)
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Imagen | `Dockerfile` en la raíz, en tres etapas: Node compila el frontend, Maven arma el jar con el frontend en `static/`, y la imagen final lleva solo el JRE y el jar. Los tags de las imágenes base son fijos, y la imagen corre con un usuario sin privilegios (`sigma`) | `Dockerfile`, `.dockerignore` |
+| Rutas de React | Una ruta sin extensión que no es de `/api` ni de `/actuator` devuelve `index.html`, así que recargar en `/ordenes/4` no da 404. Un asset que no existe (`/assets/x.js`) sí da 404 | `FrontendConfig` |
+| Perfil | `SPRING_PROFILES_ACTIVE=prod`, ya definido en la imagen: logs en JSON, cookie `Secure` y `forward-headers-strategy=framework`, para que Spring sepa que el proxy recibió el pedido por HTTPS | `application-prod.properties` |
+| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Primera Jefatura | Al arrancar, si no hay ninguna Jefatura activa y están las dos variables, se crea con la contraseña hasheada. La contraseña tiene que tener entre 10 y 72 caracteres. El log no muestra ni el correo ni la contraseña. Con una Jefatura activa no hace nada, así que se pueden dejar las variables o borrarlas después del primer arranque | `JefaturaInicial` |
+| Datos de testing | `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/datos-prueba`: esquema y catálogos de prueba. Nunca `db/datos-dev`, porque la contraseña de esos usuarios está publicada en el repo | Variables de la plataforma |
+| Fotos | Volumen persistente montado en `/var/sigma/archivos` (`SIGMA_ARCHIVOS`). Sin volumen, las fotos se pierden con cada despliegue | `Dockerfile`, plataforma |
+| Salud | `HEALTHCHECK` de la imagen y chequeo de la plataforma sobre `GET /actuator/health` | `Dockerfile` |
+| Memoria | `-XX:MaxRAMPercentage=75`: la JVM toma el límite del contenedor | `Dockerfile` |
+
+**Probar la imagen en local.** El servicio `app` de `docker/docker-compose.yml` está en el perfil `app`, así que un `up` sin perfil sigue levantando solo PostgreSQL. Usa su propia base, `sigma_app`. No puede usar `sigma_db`, porque esa tiene aplicada `R__datos_desarrollo`, y Flyway con el perfil `prod` se niega a arrancar sobre ella. Corre con `SIGMA_COOKIE_SEGURA=false`, porque en `http://localhost:8081` no hay HTTPS. Los comandos están en el README.
+
+**Rama del primer despliegue.** Como excepción a «ramas desde `develop`», `chore/96-deploy-testing` sale de `main` (v0.3.0). El motivo es desplegar lo ya cerrado en la iteración, sin lo que entró a `develop` después. Entra a `main` con squash y la etiqueta `v0.3.1`, y después `main` se integra a `develop` con un merge commit.
+
+Reglas para lo que venga:
+
+- Una variable nueva de configuración lleva un valor por defecto para desarrollo en `application.properties` y se documenta en `docker/.env.example`, con un valor ficticio.
+- Nada de estado en el contenedor: los archivos van al volumen y los datos, a la base.
+- Una ruta nueva del backend va bajo `/api/v1`. Si no, `FrontendConfig` la tomaría como una ruta de React.
 
 
 ## Frontend React
@@ -673,5 +710,6 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Sesión de servidor con cookie HttpOnly + CSRF (`formLogin`, `csrf.spa()`), sin JWT | Anteproyecto 1.11.4 y Fig. 19; esta guía, «Seguridad (HU-01)», verificado en #18 |
 | Lombok en el backend (`@Getter`, `@RequiredArgsConstructor`; sin `@Data` ni `@Setter` en entidades) | Esta guía (#19) |
 | Logs técnicos a stdout, en JSON (ECS) en el servidor, con id de correlación y de usuario; separados de la bitácora | Taller de Deploy (27/10); esta guía, «Logs técnicos (#95)» |
+| Una sola imagen Docker: Spring sirve la API y el frontend desde el mismo origen; configuración por variables de entorno | Taller de Deploy (27/10); esta guía, «Despliegue (#96)» |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.
