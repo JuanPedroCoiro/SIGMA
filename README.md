@@ -104,6 +104,18 @@ npm run dev
 
 `npm ci` instala exactamente las versiones de `package-lock.json`. Se corre la primera vez y cada vez que cambie el lock. El frontend queda en `http://localhost:5173`.
 
+### Probar la imagen de despliegue (opcional)
+
+Es la misma imagen que va al servidor: el backend y el frontend en un solo contenedor, con el perfil `prod` y los catálogos de prueba. Usa su propia base, `sigma_app`, que no es la de desarrollo. La Jefatura inicial se crea con `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA` de `docker/.env`. Detalles en la guía de arquitectura, «Despliegue (#96)».
+
+```powershell
+docker exec sigma-db createdb -U sigma_user sigma_app
+docker compose -f docker/docker-compose.yml --profile app up -d --build
+docker logs -f sigma-app
+```
+
+`createdb` se corre una sola vez, con `sigma-db` levantado. La aplicación queda en `http://localhost:8081`. Para pararla sin tocar PostgreSQL: `docker compose -f docker/docker-compose.yml --profile app stop app`.
+
 ## Respaldo y restauración
 
 Un respaldo tiene dos partes: la base (volumen `sigma_data`) y las fotos de incidentes y cierres (volumen `sigma_archivos`, donde apunta `SIGMA_ARCHIVOS` en el servidor). En la base solo se guarda la ubicación de cada foto: una sin la otra no sirve. En desarrollo, sin el backend en Docker, las fotos están en `~/.sigma/archivos`.
@@ -170,6 +182,8 @@ SIGMA/
 ├── docker/              # PostgreSQL 18 con Docker Compose
 │   ├── docker-compose.yml
 │   └── .env.example
+├── Dockerfile           # Imagen de despliegue (backend + frontend)
+├── .dockerignore
 ├── .editorconfig        # Formato común para todos los editores
 ├── .gitattributes       # Finales de línea (LF)
 ├── .nvmrc               # Versión de Node.js (24)

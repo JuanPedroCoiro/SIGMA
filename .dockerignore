@@ -1,0 +1,12 @@
+# Lo que no entra en la imagen (#96): dependencias y builds locales, credenciales y lo que no
+# hace falta para compilar.
+.git
+.github
+.idea
+**/node_modules
+frontend/dist
+backend/target
+**/.env
+docker/
+docs/
+*.md
