@@ -20,9 +20,9 @@ import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
- * Seguridad de la API (RF-20, HU-01): sesión por cookie HttpOnly y protección CSRF. Todo exige
- * sesión salvo el login y el ping; los permisos por rol se declaran en cada endpoint
- * con @PreAuthorize y se verifican en cada pedido.
+ * Seguridad de la API (RF-20, HU-01): sesión por cookie HttpOnly y protección CSRF. La API exige
+ * sesión salvo el login y el ping; el frontend (index.html y sus assets) es público. Los permisos
+ * por rol se declaran en cada endpoint con @PreAuthorize y se verifican en cada pedido.
  */
 @Configuration
 @EnableMethodSecurity
@@ -41,8 +41,13 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, SESION)
                     .permitAll()
+                    // La API y el resto de Actuator, con sesión; los permisos por rol, en cada
+                    // endpoint. Lo demás es el frontend (#96): index.html, sus assets y las rutas
+                    // de React, que no traen datos y tienen que cargar antes del login.
+                    .requestMatchers("/api/**", "/actuator/**")
+                    .authenticated()
                     .anyRequest()
-                    .authenticated())
+                    .permitAll())
         .formLogin(
             login ->
                 login
