@@ -18,6 +18,7 @@ import {
   observarOrden,
   obtenerOrden,
   pausarOrden,
+  programarPreventivas,
   reanudarOrden,
   tomarOrden,
   validarOrden,
@@ -28,6 +29,7 @@ import type {
   DatosAsignacion,
   DatosCierre,
   DatosPausa,
+  DatosPreventivas,
   DatosValidacion,
   DatosVerificacion,
   EstadoOT,
@@ -160,6 +162,23 @@ export function useCargaPorCuadrilla(fecha: string) {
     queryKey: [CLAVE_ORDENES, 'carga-por-cuadrilla', fecha],
     queryFn: () => obtenerCargaPorCuadrilla(fecha),
     enabled: fecha !== '',
+  })
+}
+
+/**
+ * HU-06: programar preventivas. Invalida las órdenes (el tablero y la carga por cuadrilla), el
+ * resumen del inicio (pendientes de asignar) y las instalaciones (la ficha muestra las OTs en curso).
+ */
+export function useProgramarPreventivas() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (datos: DatosPreventivas) => programarPreventivas(datos),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: [CLAVE_ORDENES] }),
+        queryClient.invalidateQueries({ queryKey: CLAVE_RESUMEN_INICIO }),
+        queryClient.invalidateQueries({ queryKey: [CLAVE_INSTALACIONES] }),
+      ]),
   })
 }
 

@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { CLAVE_INCIDENTES } from '../../ot/hooks/useIncidentes'
 import { CLAVE_ORDENES } from '../../ot/hooks/useOrden'
+import type { TipoOT } from '../../ot/types'
 import {
   listarIncidentesEnEspera,
   listarOrdenesPendientes,
@@ -15,11 +16,12 @@ import type { CriterioOrden, EstadoTablero } from '../types'
 export function useOrdenesPendientes(
   orden: CriterioOrden,
   estado: EstadoTablero | null,
+  tipo: TipoOT | null,
   pagina: number,
 ) {
   return useQuery({
-    queryKey: [CLAVE_ORDENES, 'pendientes', orden, estado, pagina],
-    queryFn: () => listarOrdenesPendientes(orden, estado, { page: pagina }),
+    queryKey: [CLAVE_ORDENES, 'pendientes', orden, estado, tipo, pagina],
+    queryFn: () => listarOrdenesPendientes(orden, estado, tipo, { page: pagina }),
     placeholderData: keepPreviousData,
   })
 }

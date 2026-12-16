@@ -1,0 +1,61 @@
+.programar-preventiva,
+.programar-preventiva-form {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+}
+
+.programar-preventiva-form textarea {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  color: var(--texto-fuerte);
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 0.375rem;
+  resize: vertical;
+}
+
+.programar-preventiva-form textarea[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.programar-preventiva-casilla {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: normal;
+}
+
+.programar-preventiva-asignacion {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 0.375rem;
+}
+
+.programar-preventiva-asignacion legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+  color: var(--texto-fuerte);
+}
+
+.programar-preventiva-creadas {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.programar-preventiva-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.programar-preventiva-acciones .boton {
+  text-decoration: none;
+  text-align: center;
+}

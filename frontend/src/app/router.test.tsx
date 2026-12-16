@@ -143,6 +143,22 @@ describe('router', () => {
     expect(screen.getByRole('heading', { name: 'Hola, Ana Pérez' })).toBeInTheDocument()
   })
 
+  it('programarPreventiva_soloLaJefatura', () => {
+    // HU-06 (CU-6): en el menú y en la ruta, solo la Jefatura.
+    const menu = () => within(screen.getByRole('navigation', { name: 'Menú principal' }))
+
+    renderizarRuta('/', sesionDe('JEFATURA'))
+    expect(menu().getByRole('link', { name: 'Programar preventiva' })).toHaveAttribute(
+      'href',
+      '/preventivas/nueva',
+    )
+    cleanup()
+
+    const { router } = renderizarRuta('/preventivas/nueva', sesionDe('OPERADOR'))
+    expect(menu().queryByRole('link', { name: 'Programar preventiva' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
+  })
+
   it('rutaInexistente_cualquierSesion_muestraNoEncontrada', () => {
     renderizarRuta('/no-existe', sesionDe('JEFATURA'))
 

@@ -255,6 +255,48 @@ class PendientesControllerTest {
         .andExpect(status().isBadRequest());
   }
 
+  // --- Filtro por tipo (HU-06) ---
+
+  @Test
+  void porTipoPreventiva_soloLaPreventiva() throws Exception {
+    mvc.perform(get(ORDENES).param("size", "100").param("tipo", "PREVENTIVA").with(user(jefatura)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(NUMEROS, contains(preventiva.getNumero())));
+  }
+
+  @Test
+  void porTipoCorrectiva_todasMenosLaPreventivaEnElOrdenPedido() throws Exception {
+    mvc.perform(get(ORDENES).param("size", "100").param("tipo", "CORRECTIVA").with(user(jefatura)))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath(
+                NUMEROS,
+                contains(
+                    vencida.getNumero(),
+                    media.getNumero(),
+                    baja.getNumero(),
+                    enPausaPorTercero.getNumero(),
+                    sinSla.getNumero())));
+  }
+
+  @Test
+  void porTipoYEstado_combinaLosDosFiltros() throws Exception {
+    mvc.perform(
+            get(ORDENES)
+                .param("size", "100")
+                .param("estado", "ASIGNADA")
+                .param("tipo", "CORRECTIVA")
+                .with(user(jefatura)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(NUMEROS, contains(baja.getNumero())));
+  }
+
+  @Test
+  void tipoInvalido_400() throws Exception {
+    mvc.perform(get(ORDENES).param("tipo", "OTRO").with(user(jefatura)))
+        .andExpect(status().isBadRequest());
+  }
+
   // --- Datos de cada fila ---
 
   @Test

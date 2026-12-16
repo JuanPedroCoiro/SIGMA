@@ -12,6 +12,8 @@ import {
 import { TIPOS_PROBLEMA, type ErrorCampo } from '../../shared/api/problemDetail'
 import { MAXIMO_FOTOS_CIERRE } from '../../features/ot/fotosCierre'
 import {
+  LARGO_MAXIMO_DESCRIPCION_OT,
+  MAXIMO_INSTALACIONES_PREVENTIVA,
   LARGO_MAXIMO_COMENTARIO_VERIFICACION,
   LARGO_MAXIMO_OBSERVACION,
   MOMENTOS_FOTO,
@@ -50,6 +52,14 @@ const EN_MANOS_DE_LA_CUADRILLA = ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 type DatosPausa = { motivo?: MotivoPausa; detalle?: string | null }
 
 type DatosAsignacion = { idsOrdenTrabajo?: number[]; idCuadrilla?: number; fechaEjecucion?: string }
+
+type DatosPreventivas = {
+  idsInstalacion?: number[]
+  descripcion?: string
+  fechaPrevista?: string
+  idCuadrilla?: number | null
+  fechaEjecucion?: string | null
+}
 
 function minutos(desde: string, hasta: number) {
   return Math.floor((hasta - new Date(desde).getTime()) / MINUTO)
@@ -154,6 +164,8 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     },
     cuadrilla: cuadrilla ? { id: cuadrilla.id, nombre: cuadrilla.nombre } : null,
     incidente: incidenteDe(orden),
+    descripcion: orden.descripcion ?? null,
+    fechaPrevista: orden.fechaPrevista ?? null,
     fechaEjecucion: orden.fechaEjecucion,
     inicioSla: orden.inicioSla,
     fechaLimite: orden.fechaLimite,
@@ -422,6 +434,111 @@ export const handlersOrdenes = [
     }
     guardarBase()
     return HttpResponse.json(ordenes.map(respuesta))
+  }),
+
+  // Como PreventivaOtService (HU-06): una OT Pendiente por instalación, sin incidente ni SLA.
+  // Todo o nada: primero se valida todo y recién después se crean.
+  http.post('/api/v1/ordenes/preventivas', async ({ request }) => {
+    const rechazo = exigirJefatura()
+    if (rechazo) return rechazo
+    const datos = (await request.json()) as DatosPreventivas
+    const descripcion = datos.descripcion?.trim() ?? ''
+
+    const errores: ErrorCampo[] = []
+    if (!datos.idsInstalacion?.length) {
+      errores.push({ campo: 'idsInstalacion', mensaje: 'Elegí al menos una instalación.' })
+    } else if (datos.idsInstalacion.length > MAXIMO_INSTALACIONES_PREVENTIVA) {
+      errores.push({
+        campo: 'idsInstalacion',
+        mensaje: 'Se pueden programar hasta 100 instalaciones por vez.',
+      })
+    }
+    if (!descripcion) {
+      errores.push({ campo: 'descripcion', mensaje: 'Describí el trabajo.' })
+    } else if (descripcion.length > LARGO_MAXIMO_DESCRIPCION_OT) {
+      errores.push({
+        campo: 'descripcion',
+        mensaje: 'La descripción admite hasta 2000 caracteres.',
+      })
+    }
+    if (!datos.fechaPrevista) {
+      errores.push({ campo: 'fechaPrevista', mensaje: 'Elegí la fecha prevista.' })
+    }
+    if (errores.length > 0 || !datos.idsInstalacion || !datos.fechaPrevista) {
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
+    }
+
+    // Las fechas «AAAA-MM-DD» se comparan bien como texto.
+    const hoy = hoyEnMontevideo()
+    if (datos.fechaPrevista < hoy) {
+      return reglaNegocio('La fecha prevista no puede ser anterior a hoy.')
+    }
+    const { idCuadrilla, fechaEjecucion } = datos
+    const conAsignacion = idCuadrilla != null || fechaEjecucion != null
+    if (conAsignacion && (idCuadrilla == null || fechaEjecucion == null)) {
+      return reglaNegocio('Para asignar al crear, elegí la cuadrilla y la fecha de ejecución.')
+    }
+
+    const ids = [...new Set(datos.idsInstalacion)]
+    const invalidas = ids.filter(
+      (id) => !base.instalaciones.some((i) => i.id === id && i.activa !== false),
+    )
+    if (invalidas.length > 0) {
+      return problema(
+        400,
+        TIPOS_PROBLEMA.instalacionInvalida,
+        'Regla de negocio no cumplida',
+        `Las instalaciones [${invalidas.join(', ')}] no existen o están inactivas.`,
+        { idsInstalacion: invalidas },
+      )
+    }
+
+    let cuadrilla: (typeof base.cuadrillas)[number] | undefined
+    if (conAsignacion) {
+      cuadrilla = base.cuadrillas.find((c) => c.id === idCuadrilla && c.activa)
+      if (!cuadrilla) {
+        return reglaNegocio(`La cuadrilla ${idCuadrilla} no existe o está inactiva.`)
+      }
+      if (fechaEjecucion! < hoy) {
+        return problema(
+          400,
+          TIPOS_PROBLEMA.fechaAnterior,
+          'Regla de negocio no cumplida',
+          'La fecha de ejecución no puede ser anterior a hoy.',
+        )
+      }
+    }
+
+    const ahora = new Date().toISOString()
+    const creadas = ids.map((idInstalacion) => {
+      const id = Math.max(0, ...base.ordenes.map((o) => o.id)) + 1
+      const orden: OrdenSimulada = {
+        id,
+        numero: `OT-${String(id).padStart(4, '0')}`,
+        estado: cuadrilla ? 'ASIGNADA' : 'PENDIENTE',
+        idCuadrilla: cuadrilla?.id ?? null,
+        fechaEjecucion: cuadrilla ? fechaEjecucion! : null,
+        inicioSla: null,
+        fechaLimite: null,
+        creadaEn: ahora,
+        estadoAnteriorPausa: null,
+        pausas: [],
+        prioridad: null,
+        idInstalacion,
+        idIncidente: null,
+        iniciadaEn: null,
+        cierre: null,
+        descripcion,
+        fechaPrevista: datos.fechaPrevista,
+      }
+      if (cuadrilla) abrirTramo(orden, cuadrilla.id, ahora)
+      base.ordenes.push(orden)
+      return orden
+    })
+    guardarBase()
+    return HttpResponse.json(creadas.map(respuesta), { status: 201 })
   }),
 
   http.get('/api/v1/ordenes/:id', ({ params }) => {

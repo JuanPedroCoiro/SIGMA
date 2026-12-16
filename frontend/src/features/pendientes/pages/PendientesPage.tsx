@@ -7,8 +7,11 @@ import {
   ETIQUETA_ESTADO_OT,
   ETIQUETA_MOTIVO,
   ETIQUETA_PRIORIDAD,
+  ETIQUETA_TIPO_OT,
   MOTIVO_QUE_REINICIA_SLA,
   puedeAsignarse,
+  TIPOS_OT,
+  type TipoOT,
 } from '../../ot/types'
 import { SeccionIncidentesEnEspera } from '../components/SeccionIncidentesEnEspera'
 import { useOrdenesPendientes } from '../hooks/usePendientes'
@@ -33,9 +36,11 @@ export function PendientesPage() {
   // de una OT (#61).
   const [parametros, setParametros] = useSearchParams()
   const orden = criterioDeUrl(parametros.get('orden'))
-  // El filtro por estado también va en la URL: el inicio enlaza a ?estado=PENDIENTE (#72).
+  // Los filtros por estado y por tipo también van en la URL: el inicio enlaza a ?estado=PENDIENTE
+  // (#72).
   const estado = estadoDeUrl(parametros.get('estado'))
-  const ordenes = useOrdenesPendientes(orden, estado, pagina)
+  const tipo = tipoDeUrl(parametros.get('tipo'))
+  const ordenes = useOrdenesPendientes(orden, estado, tipo, pagina)
   const sesion = useSesion()
   // Anular y asignar son solo de la Jefatura (CU-19, HU-05): el Operador no ve esas columnas.
   const esJefatura = sesion.estado === 'autenticado' && sesion.usuario.rol === 'JEFATURA'
@@ -46,7 +51,7 @@ export function PendientesPage() {
   const [asignando, setAsignando] = useState(false)
 
   /** Al cambiar el orden o el filtro se vuelve a la primera página. */
-  function cambiarParametro(nombre: 'orden' | 'estado', valor: string | null) {
+  function cambiarParametro(nombre: 'orden' | 'estado' | 'tipo', valor: string | null) {
     setParametros((actuales) => {
       const siguientes = new URLSearchParams(actuales)
       if (valor === null) siguientes.delete(nombre)
@@ -81,6 +86,20 @@ export function PendientesPage() {
         <h1>Pendientes</h1>
         <div className="pendientes-filtros">
           <label className="pendientes-orden">
+            Tipo{' '}
+            <select
+              value={tipo ?? ''}
+              onChange={(e) => cambiarParametro('tipo', e.target.value || null)}
+            >
+              <option value="">Todos</option>
+              {TIPOS_OT.map((opcion) => (
+                <option key={opcion} value={opcion}>
+                  {ETIQUETA_TIPO_OT[opcion]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="pendientes-orden">
             Estado{' '}
             <select
               value={estado ?? ''}
@@ -114,13 +133,7 @@ export function PendientesPage() {
           No se pudo cargar el tablero. Volvé a intentar en unos minutos.
         </p>
       )}
-      {ordenes.data?.totalElementos === 0 && (
-        <p>
-          {estado
-            ? `No hay órdenes de trabajo en estado «${ETIQUETA_ESTADO_OT[estado]}».`
-            : 'No hay órdenes de trabajo pendientes.'}
-        </p>
-      )}
+      {ordenes.data?.totalElementos === 0 && <p>{textoSinOrdenes(estado, tipo)}</p>}
       {ordenes.data && ordenes.data.totalElementos > 0 && (
         <>
           {esJefatura && (
@@ -153,6 +166,7 @@ export function PendientesPage() {
                 <tr>
                   {esJefatura && <th scope="col" aria-label="Seleccionar" />}
                   <th scope="col">OT</th>
+                  <th scope="col">Tipo</th>
                   <th scope="col">Vencimiento</th>
                   <th scope="col">Estado</th>
                   <th scope="col">Prioridad</th>
@@ -186,6 +200,7 @@ export function PendientesPage() {
                         </span>
                       )}
                     </td>
+                    <td data-etiqueta="Tipo">{ETIQUETA_TIPO_OT[ot.tipo]}</td>
                     <td data-etiqueta="Vencimiento">
                       <Vencimiento orden={ot} />
                     </td>
@@ -245,7 +260,7 @@ type OrdenMarcada = Pick<OrdenPendiente, 'numero' | 'estado' | 'cuadrilla' | 'fe
 /** Fecha límite con sus marcas: vencida, detenida por un tercero o sin SLA. */
 function Vencimiento({ orden }: { orden: OrdenPendiente }) {
   if (orden.tipo === 'PREVENTIVA') {
-    return <span className="pendientes-secundario">Preventiva, sin SLA</span>
+    return <span className="pendientes-secundario">Sin SLA</span>
   }
   if (!orden.fechaLimite) {
     return <span className="marca marca-aviso">SLA sin definir</span>
@@ -269,4 +284,18 @@ function criterioDeUrl(valor: string | null): CriterioOrden {
 /** El estado de la URL; si falta o no es uno del tablero, todos. */
 function estadoDeUrl(valor: string | null): EstadoTablero | null {
   return ESTADOS_TABLERO.find((opcion) => opcion === valor) ?? null
+}
+
+/** El tipo de la URL; si falta o no es válido, todos. */
+function tipoDeUrl(valor: string | null): TipoOT | null {
+  return TIPOS_OT.find((opcion) => opcion === valor) ?? null
+}
+
+/** Qué decir cuando el tablero está vacío, según los filtros. */
+function textoSinOrdenes(estado: EstadoTablero | null, tipo: TipoOT | null) {
+  const deTipo = tipo === null ? '' : ` ${ETIQUETA_TIPO_OT[tipo].toLowerCase()}s`
+  if (estado) {
+    return `No hay órdenes de trabajo${deTipo} en estado «${ETIQUETA_ESTADO_OT[estado]}».`
+  }
+  return `No hay órdenes de trabajo${deTipo} pendientes.`
 }

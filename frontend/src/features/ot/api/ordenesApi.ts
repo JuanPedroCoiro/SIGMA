@@ -4,6 +4,7 @@ import type {
   DatosAsignacion,
   DatosCierre,
   DatosPausa,
+  DatosPreventivas,
   DatosValidacion,
   DatosVerificacion,
   FotoCierre,
@@ -80,6 +81,18 @@ export async function obtenerCargaPorCuadrilla(fecha: string): Promise<CargaCuad
   const res = await cliente.get<CargaCuadrilla[]>('/ordenes/carga-por-cuadrilla', {
     params: { fecha },
   })
+  return res.data
+}
+
+/**
+ * HU-06 (CU-6), solo la Jefatura: una OT preventiva por instalación. Todo o nada: con una
+ * instalación inexistente o inactiva, 400 instalacion-invalida con `idsInstalacion`; con
+ * asignación, los mismos errores que asignar (fecha-anterior). Responde las OTs creadas.
+ */
+export async function programarPreventivas(
+  datos: DatosPreventivas,
+): Promise<OrdenTrabajoDetalle[]> {
+  const res = await cliente.post<OrdenTrabajoDetalle[]>('/ordenes/preventivas', datos)
   return res.data
 }
 

@@ -3,6 +3,7 @@ import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import {
   esCategoriaOtra,
   ETIQUETA_MOTIVO_ANULACION,
+  LARGO_MAXIMO_DESCRIPCION_OT,
   LARGO_MAXIMO_OBSERVACION,
   MINIMO_DETALLE_OTRA,
   MOTIVOS_ANULACION,
@@ -81,6 +82,61 @@ export type CamposAsignacion = z.input<typeof esquemaAsignacion>
 export type ValoresAsignacion = z.output<typeof esquemaAsignacion>
 export type CamposAnulacion = z.input<typeof esquemaAnulacion>
 export type ValoresAnulacion = z.output<typeof esquemaAnulacion>
+
+/**
+ * Programar preventivas (HU-06, CU-6): las reglas de ProgramarPreventivasRequest y
+ * PreventivaOtService. Las instalaciones no son un campo del formulario: las lleva la pantalla.
+ * Con «Asignar ahora», la cuadrilla y la fecha de ejecución son obligatorias y la fecha no puede
+ * ser anterior a hoy (CU-2 2a); sin asignar, viajan en null.
+ */
+export const esquemaPreventiva = z
+  .object({
+    descripcion: z
+      .string()
+      .trim()
+      .min(1, 'Describí el trabajo.')
+      .max(LARGO_MAXIMO_DESCRIPCION_OT, `Máximo ${LARGO_MAXIMO_DESCRIPCION_OT} caracteres.`),
+    fechaPrevista: z.string().min(1, 'Elegí la fecha prevista.'),
+    asignar: z.boolean(),
+    idCuadrilla: z.string(),
+    fechaEjecucion: z.string(),
+  })
+  .superRefine((datos, ctx) => {
+    const hoy = hoyEnMontevideo()
+    if (datos.fechaPrevista && datos.fechaPrevista < hoy) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fechaPrevista'],
+        message: 'La fecha prevista no puede ser anterior a hoy.',
+      })
+    }
+    if (!datos.asignar) return
+    if (!datos.idCuadrilla) {
+      ctx.addIssue({ code: 'custom', path: ['idCuadrilla'], message: 'Elegí la cuadrilla.' })
+    }
+    if (!datos.fechaEjecucion) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fechaEjecucion'],
+        message: 'Elegí la fecha de ejecución.',
+      })
+    } else if (datos.fechaEjecucion < hoy) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['fechaEjecucion'],
+        message: 'La fecha no puede ser anterior a hoy.',
+      })
+    }
+  })
+  .transform((datos) => ({
+    descripcion: datos.descripcion,
+    fechaPrevista: datos.fechaPrevista,
+    idCuadrilla: datos.asignar ? Number(datos.idCuadrilla) : null,
+    fechaEjecucion: datos.asignar ? datos.fechaEjecucion : null,
+  }))
+
+export type CamposPreventiva = z.input<typeof esquemaPreventiva>
+export type ValoresPreventiva = z.output<typeof esquemaPreventiva>
 
 /** Observación de una OT cerrada (HU-09, CU-5 4a): las reglas de ObservarOtRequest. */
 export const esquemaObservacion = z.object({

@@ -1,6 +1,7 @@
 package com.ciemsa.sigma.pendientes;
 
 import com.ciemsa.sigma.ot.domain.EstadoOT;
+import com.ciemsa.sigma.ot.domain.TipoOT;
 import com.ciemsa.sigma.shared.api.PageResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,14 +25,16 @@ class PendientesController {
   /**
    * OTs Pendiente, Asignada, En proceso y En pausa, paginadas. Por defecto, por vencimiento; {@code
    * orden=PRIORIDAD} o {@code orden=CREACION} para los órdenes alternativos (RF-17). Con {@code
-   * estado}, solo las de ese estado.
+   * estado}, solo las de ese estado; con {@code tipo}, solo las correctivas o las preventivas
+   * (HU-06).
    */
   @GetMapping("/ordenes")
   PageResponse<OrdenPendiente> ordenes(
       @RequestParam(defaultValue = "VENCIMIENTO") CriterioOrden orden,
       @RequestParam(required = false) EstadoOT estado,
+      @RequestParam(required = false) TipoOT tipo,
       @PageableDefault(size = 20) Pageable pageable) {
-    return PageResponse.de(pendientesService.ordenes(orden, estado, pageable));
+    return PageResponse.de(pendientesService.ordenes(orden, estado, tipo, pageable));
   }
 
   /** Incidentes en espera de tercero: van aparte porque no tienen vencimiento. */

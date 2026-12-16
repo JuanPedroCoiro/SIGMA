@@ -76,6 +76,9 @@ export type OrdenSimulada = {
   idInstalacion: number
   /** El incidente que la originó; null si es preventiva. */
   idIncidente: number | null
+  /** Solo las preventivas (HU-06): el trabajo y la fecha prevista. Sin el campo, null. */
+  descripcion?: string | null
+  fechaPrevista?: string | null
   /** Cuándo la inició el técnico (HU-07); null si no empezó. */
   iniciadaEn: string | null
   /** El cierre técnico con su identificador de operación (R8); null si no se cerró. */
