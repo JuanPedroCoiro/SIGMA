@@ -281,7 +281,8 @@ describe('historial de la instalación (HU-10)', () => {
   })
 
   describe('video del incidente (#119)', () => {
-    // INC-0006 es el incidente de OT-0005 (validada, con fotos): su panel de fotos existe.
+    // La semilla no trae videos: cada caso agrega el suyo. INC-0006 es el incidente de OT-0005
+    // (validada, con fotos); INC-0007 (cerrado sin OT, en INST-004) no tiene fotos.
 
     it('conVideo_seReproduceDentroDelPanelDeLasFotos', async () => {
       videoDelIncidente(6)
@@ -289,9 +290,14 @@ describe('historial de la instalación (HU-10)', () => {
 
       await screen.findByText('OT-0005')
       const validada = entrada('OT-0005')
+      expect(
+        validada.getByText(
+          'Fotos y video: 2 fotos del incidente · 3 fotos del cierre · 1 video del incidente',
+        ),
+      ).toBeInTheDocument()
       // Se pide recién al abrir el panel, como las fotos.
       expect(validada.queryByLabelText(/^Video del incidente/)).not.toBeInTheDocument()
-      fireEvent.click(validada.getByRole('button', { name: 'Ver fotos de OT-0005' }))
+      fireEvent.click(validada.getByRole('button', { name: 'Ver fotos y video de OT-0005' }))
 
       const video = await validada.findByLabelText('Video del incidente: semaforo.mp4')
       expect(video).toHaveAttribute('src', '/api/v1/incidentes/6/video/contenido')
@@ -300,6 +306,27 @@ describe('historial de la instalación (HU-10)', () => {
       expect(validada.getByRole('heading', { name: 'Video del incidente' })).toBeInTheDocument()
       // Jefatura puede agregar el video en el detalle, no en el historial.
       expect(validada.queryByLabelText('Agregar video')).not.toBeInTheDocument()
+    })
+
+    it('conVideoYSinFotos_muestraElPanelYLoReproduce', async () => {
+      videoDelIncidente(7, 'cruce-apagado.mp4')
+      renderizarRuta('/instalaciones/4')
+
+      await screen.findByText('INC-0007')
+      const cerrado = entrada('INC-0007')
+      expect(cerrado.getByText('Video: 1 video del incidente')).toBeInTheDocument()
+      const boton = cerrado.getByRole('button', { name: 'Ver video de INC-0007' })
+      expect(boton).toHaveTextContent('Ver video')
+      fireEvent.click(boton)
+
+      const video = await cerrado.findByLabelText('Video del incidente: cruce-apagado.mp4')
+      expect(video).toHaveAttribute('src', '/api/v1/incidentes/7/video/contenido')
+      expect(cerrado.queryByRole('heading', { name: 'Fotos del incidente' })).toBeNull()
+      expect(cerrado.queryByRole('img')).not.toBeInTheDocument()
+      expect(cerrado.getByRole('button', { name: 'Ocultar video de INC-0007' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
     })
 
     it('sinVideo_noMuestraNada', async () => {
@@ -318,7 +345,7 @@ describe('historial de la instalación (HU-10)', () => {
       videoDelIncidente(4, 'cruce.webm')
       renderizarRuta('/instalaciones/4')
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Ver fotos de INC-0004' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver fotos y video de INC-0004' }))
 
       expect(
         await entrada('INC-0004').findByLabelText('Video del incidente: cruce.webm'),
