@@ -2,7 +2,9 @@ package com.ciemsa.sigma.pendientes;
 
 import com.ciemsa.sigma.ot.domain.EstadoIncidente;
 import com.ciemsa.sigma.ot.domain.EstadoOT;
+import com.ciemsa.sigma.ot.domain.TipoOT;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -37,8 +39,7 @@ public class PendientesService {
         left join o.incidente inc
         left join Cuadrilla c on c.id = o.idCuadrilla
         left join o.pausas p on p.fin is null
-    where o.estado in :estados
-    order by\s""";
+    where o.estado in :estados""";
 
   private static final String POR_VENCIMIENTO =
       VencimientoSinEntidad.ORDEN_JPQL + ", o.creadoEn, o.id";
@@ -61,9 +62,11 @@ public class PendientesService {
   /**
    * OTs abiertas, paginadas en el orden pedido. Con {@code estado}, solo las de ese estado (por
    * ejemplo, las pendientes de asignar desde el inicio, #72); si no es un estado abierto, la página
-   * viene vacía. El orden de {@code pageable} se ignora.
+   * viene vacía. Con {@code tipo}, solo las correctivas o las preventivas (HU-06). El orden de
+   * {@code pageable} se ignora.
    */
-  public Page<OrdenPendiente> ordenes(CriterioOrden criterio, EstadoOT estado, Pageable pageable) {
+  public Page<OrdenPendiente> ordenes(
+      CriterioOrden criterio, EstadoOT estado, TipoOT tipo, Pageable pageable) {
     List<EstadoOT> estados =
         estado == null
             ? ESTADOS_PENDIENTES
@@ -71,19 +74,29 @@ public class PendientesService {
     if (estados.isEmpty()) {
       return Page.empty(pageable);
     }
-    List<FilaOrdenPendiente> filas =
-        entityManager
-            .createQuery(CONSULTA_ORDENES + ordenDe(criterio), FilaOrdenPendiente.class)
-            .setParameter("estados", estados)
-            .setFirstResult((int) pageable.getOffset())
-            .setMaxResults(pageable.getPageSize())
-            .getResultList();
-    long total =
+    // El filtro se agrega solo si viene: «:tipo is null» con un parámetro nulo no siempre lo
+    // resuelve PostgreSQL.
+    String filtroTipo = tipo == null ? "" : " and o.tipo = :tipo";
+    TypedQuery<FilaOrdenPendiente> consulta =
         entityManager
             .createQuery(
-                "select count(o) from OrdenTrabajo o where o.estado in :estados", Long.class)
+                CONSULTA_ORDENES + filtroTipo + " order by " + ordenDe(criterio),
+                FilaOrdenPendiente.class)
             .setParameter("estados", estados)
-            .getSingleResult();
+            .setFirstResult((int) pageable.getOffset())
+            .setMaxResults(pageable.getPageSize());
+    TypedQuery<Long> conteo =
+        entityManager
+            .createQuery(
+                "select count(o) from OrdenTrabajo o where o.estado in :estados" + filtroTipo,
+                Long.class)
+            .setParameter("estados", estados);
+    if (tipo != null) {
+      consulta.setParameter("tipo", tipo);
+      conteo.setParameter("tipo", tipo);
+    }
+    List<FilaOrdenPendiente> filas = consulta.getResultList();
+    long total = conteo.getSingleResult();
     Instant ahora = Instant.now(clock);
     return new PageImpl<>(
         filas.stream().map(fila -> OrdenPendiente.de(fila, ahora)).toList(), pageable, total);

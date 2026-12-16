@@ -35,7 +35,9 @@ export function BuscadorInstalacion({
   const [texto, setTexto] = useState('')
   const buscado = useDebounce(texto.trim())
   const busqueda = useBuscarInstalaciones(buscado)
-  const buscando = buscado.length >= MINIMO_BUSQUEDA
+  // También mira el texto sin demora: al elegir se vacía, y los resultados se ocultan enseguida en
+  // vez de quedar a la vista hasta que pase la demora (con varias instalaciones, HU-06).
+  const buscando = buscado.length >= MINIMO_BUSQUEDA && texto.trim().length >= MINIMO_BUSQUEDA
 
   function elegir(instalacion: Instalacion) {
     setTexto('')

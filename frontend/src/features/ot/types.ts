@@ -34,7 +34,14 @@ export const ETIQUETA_ESTADO_OT: Record<EstadoOT, string> = {
 /** Estados desde los que se puede pausar (Fig. 18). */
 export const ESTADOS_PAUSABLES: readonly EstadoOT[] = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO']
 
-export type TipoOT = 'CORRECTIVA' | 'PREVENTIVA'
+export const TIPOS_OT = ['CORRECTIVA', 'PREVENTIVA'] as const
+
+export type TipoOT = (typeof TIPOS_OT)[number]
+
+export const ETIQUETA_TIPO_OT: Record<TipoOT, string> = {
+  CORRECTIVA: 'Correctiva',
+  PREVENTIVA: 'Preventiva',
+}
 
 export type PausaOT = {
   motivo: MotivoPausa
@@ -82,6 +89,10 @@ export type OrdenTrabajoDetalle = {
   cuadrilla: { id: number; nombre: string } | null
   /** null si es preventiva. */
   incidente: IncidenteDeOT | null
+  /** El trabajo a hacer (HU-06); null en las correctivas, que lo tienen en el incidente. */
+  descripcion: string | null
+  /** Fecha prevista («2026-12-20», HU-06); null en las correctivas. */
+  fechaPrevista: string | null
   /** Fecha de ejecución asignada («2026-11-12»); null si no está asignada. */
   fechaEjecucion: string | null
   inicioSla: string | null
@@ -280,6 +291,25 @@ export type DatosAsignacion = {
   idCuadrilla: number
   /** «2026-11-12»: fecha sin hora. */
   fechaEjecucion: string
+}
+
+/** Largo máximo de la descripción de una preventiva (OrdenTrabajo.LARGO_MAXIMO_DESCRIPCION). */
+export const LARGO_MAXIMO_DESCRIPCION_OT = 2000
+
+/** Cuántas instalaciones se pueden programar por vez (ProgramarPreventivasRequest). */
+export const MAXIMO_INSTALACIONES_PREVENTIVA = 100
+
+/**
+ * POST /api/v1/ordenes/preventivas (HU-06, CU-6): una OT por instalación. `idCuadrilla` y
+ * `fechaEjecucion` van juntos o no van: con ellos, las OTs nacen asignadas (CU-2).
+ */
+export type DatosPreventivas = {
+  idsInstalacion: number[]
+  descripcion: string
+  /** «2026-12-20»: fecha sin hora. */
+  fechaPrevista: string
+  idCuadrilla: number | null
+  fechaEjecucion: string | null
 }
 
 /** Un elemento de GET /api/v1/ordenes/carga-por-cuadrilla. Las que no vienen tienen 0. */

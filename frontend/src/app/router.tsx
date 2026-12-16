@@ -13,6 +13,7 @@ import { InicioSesionPage } from '../features/autenticacion/pages/InicioSesionPa
 import { EstadoPage } from '../features/estado/pages/EstadoPage'
 import { IntervencionPage } from '../features/ot/pages/IntervencionPage'
 import { OrdenDetallePage } from '../features/ot/pages/OrdenDetallePage'
+import { ProgramarPreventivaPage } from '../features/ot/pages/ProgramarPreventivaPage'
 import { RegistrarIncidentePage } from '../features/ot/pages/RegistrarIncidentePage'
 import { InicioPage } from './InicioPage'
 import { Layout } from './layout/Layout'
@@ -63,6 +64,8 @@ export const rutas: RouteObject[] = [
             children: [
               // Validar u observar (HU-09, CU-5): solo la Jefatura.
               { path: 'por-validar', element: <PorValidarPage /> },
+              // Programar preventivas (HU-06, CU-6): solo la Jefatura.
+              { path: 'preventivas/nueva', element: <ProgramarPreventivaPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },

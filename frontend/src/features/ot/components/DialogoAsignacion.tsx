@@ -5,10 +5,10 @@ import { Modal } from '../../../shared/components/Modal'
 import { aplicarErroresDelServidor } from '../../../shared/lib/erroresFormulario'
 import { formatearFechaMontevideo, hoyEnMontevideo } from '../../../shared/lib/fechas'
 import { useCuadrillas } from '../../administracion/hooks/useCuadrillas'
-import type { Cuadrilla } from '../../administracion/types'
 import { esquemaAsignacion, type CamposAsignacion, type ValoresAsignacion } from '../esquemas'
 import { useAsignarOrdenes, useCargaPorCuadrilla } from '../hooks/useOrden'
 import type { EstadoOT } from '../types'
+import { textoCuadrilla } from '../textoCuadrilla'
 
 type Orden = {
   id: number
@@ -163,18 +163,4 @@ export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
 function textoAsignacionActual(orden: Orden) {
   const fecha = orden.fechaEjecucion ? formatearFechaMontevideo(orden.fechaEjecucion) : 'sin fecha'
   return `${orden.numero}: ${orden.cuadrilla ?? 'sin cuadrilla'}, ${fecha}`
-}
-
-/**
- * «Cuadrilla Norte — 2 OTs» (sin la carga mientras no llega), y si no tiene técnicos activos lo
- * dice (#124).
- */
-function textoCuadrilla(cuadrilla: Cuadrilla, ordenes: number | null) {
-  const nombre =
-    ordenes === null ? cuadrilla.nombre : `${cuadrilla.nombre} — ${textoCarga(ordenes)}`
-  return cuadrilla.tecnicosActivos === 0 ? `${nombre} (sin técnicos activos)` : nombre
-}
-
-function textoCarga(ordenes: number) {
-  return ordenes === 1 ? '1 OT' : `${ordenes} OTs`
 }
