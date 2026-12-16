@@ -68,6 +68,7 @@ public class HistorialInstalacionService {
         f.causa(),
         f.fotosIncidente(),
         f.fotosCierre(),
+        f.tieneVideo(),
         esOt && puedeVer.test(f.idCuadrilla(), estadoOt));
   }
 }

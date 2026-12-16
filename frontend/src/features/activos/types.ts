@@ -108,6 +108,8 @@ export type EntradaHistorial = {
   fotosIncidente: number
   /** Cuántas fotos tienen los cierres de la OT; en los incidentes, 0. */
   fotosCierre: number
+  /** Si el incidente tiene video (#119, uno como máximo); sin incidente, false. */
+  tieneVideo: boolean
   /** Un técnico ve el detalle de cualquier OT terminada; en los incidentes, false. */
   puedeVerDetalle: boolean
 }

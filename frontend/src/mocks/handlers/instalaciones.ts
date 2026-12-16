@@ -183,6 +183,10 @@ function cantidadFotosIncidente(idIncidente: number | null) {
   return idIncidente === null ? 0 : base.fotos.filter((f) => f.idIncidente === idIncidente).length
 }
 
+function tieneVideo(idIncidente: number | null) {
+  return idIncidente !== null && base.videos.some((v) => v.idIncidente === idIncidente)
+}
+
 /** Las entradas del historial de la instalación, de lo más nuevo a lo más viejo (HU-10). */
 function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHistorial[] {
   const ordenes: EntradaHistorial[] = base.ordenes
@@ -212,6 +216,7 @@ function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHi
         causa: null,
         fotosIncidente: cantidadFotosIncidente(o.idIncidente),
         fotosCierre: base.fotosCierre.filter((f) => f.idOrdenTrabajo === o.id).length,
+        tieneVideo: tieneVideo(o.idIncidente),
         puedeVerDetalle: puedeVerOrden(usuario),
       }
     })
@@ -230,6 +235,7 @@ function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHi
       causa: i.causa,
       fotosIncidente: cantidadFotosIncidente(i.id),
       fotosCierre: 0,
+      tieneVideo: tieneVideo(i.id),
       puedeVerDetalle: false,
     }))
   // A igual fecha, las OTs antes que los incidentes y la más nueva primero, como el backend.

@@ -11,7 +11,8 @@ import java.time.Instant;
  * OT. {@code fecha} es la de la línea de tiempo: el cierre técnico, la anulación o el reporte del
  * incidente. Los campos que no corresponden a la clase son null. {@code fotosIncidente} y {@code
  * fotosCierre} son cuántas tiene (las del cierre, de todos los cierres de la OT): quien ve la
- * entrada puede verlas ({@link AccesoOt}).
+ * entrada puede verlas ({@link AccesoOt}). {@code tieneVideo} dice si el incidente tiene video
+ * (#119, uno como máximo): el video se pide a su endpoint.
  */
 public record EntradaHistorial(
     Clase clase,
@@ -34,6 +35,7 @@ public record EntradaHistorial(
     String causa,
     int fotosIncidente,
     int fotosCierre,
+    boolean tieneVideo,
     boolean puedeVerDetalle) {
 
   public enum Clase {
