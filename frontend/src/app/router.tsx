@@ -1,6 +1,7 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { FichaInstalacionPage } from '../features/activos/pages/FichaInstalacionPage'
 import { InstalacionesPage } from '../features/activos/pages/InstalacionesPage'
+import { MapaPage } from '../features/activos/pages/MapaPage'
 import { CuadrillasPage } from '../features/administracion/pages/CuadrillasPage'
 import { EditarCuadrillaPage } from '../features/administracion/pages/EditarCuadrillaPage'
 import { EditarUsuarioPage } from '../features/administracion/pages/EditarUsuarioPage'
@@ -12,6 +13,7 @@ import { InicioSesionPage } from '../features/autenticacion/pages/InicioSesionPa
 import { EstadoPage } from '../features/estado/pages/EstadoPage'
 import { IntervencionPage } from '../features/ot/pages/IntervencionPage'
 import { OrdenDetallePage } from '../features/ot/pages/OrdenDetallePage'
+import { ProgramarPreventivaPage } from '../features/ot/pages/ProgramarPreventivaPage'
 import { RegistrarIncidentePage } from '../features/ot/pages/RegistrarIncidentePage'
 import { InicioPage } from './InicioPage'
 import { Layout } from './layout/Layout'
@@ -40,9 +42,11 @@ export const rutas: RouteObject[] = [
           },
           {
             // El técnico solo ve las OTs de su cuadrilla: lo verifica el backend. La ficha de la
-            // instalación es para todos (HU-10); el listado de instalaciones, no.
+            // instalación es para todos (HU-10); el listado de instalaciones, no. El mapa con los
+            // colores (HU-11) también lo ve el técnico (decisión del 05/12, #138).
             element: <RutaProtegida roles={['JEFATURA', 'OPERADOR', 'TECNICO']} />,
             children: [
+              { path: 'mapa', element: <MapaPage /> },
               { path: 'ordenes/:id', element: <OrdenDetallePage /> },
               { path: 'instalaciones/:id', element: <FichaInstalacionPage /> },
             ],
@@ -60,6 +64,8 @@ export const rutas: RouteObject[] = [
             children: [
               // Validar u observar (HU-09, CU-5): solo la Jefatura.
               { path: 'por-validar', element: <PorValidarPage /> },
+              // Programar preventivas (HU-06, CU-6): solo la Jefatura.
+              { path: 'preventivas/nueva', element: <ProgramarPreventivaPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },

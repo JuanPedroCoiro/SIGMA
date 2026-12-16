@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http } from 'msw/http'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { base } from '../../mocks/datos'
 import { problema } from '../../mocks/problemas'
 import { servidor } from '../../mocks/servidor'
+import { cliente } from '../../shared/api/cliente'
+import { obtenerProblemDetail } from '../../shared/api/problemDetail'
 import {
   formatearFechaHoraMontevideo,
   formatearFechaMontevideo,
@@ -11,6 +13,7 @@ import {
 } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 import { formatearDuracion } from './duracion'
+import { leerDuracionVideo } from './duracionVideo'
 import { ETIQUETA_ORIGEN, ETIQUETA_PRIORIDAD } from './types'
 
 // Datos de la API simulada (src/mocks/datos.ts):
@@ -20,6 +23,7 @@ import { ETIQUETA_ORIGEN, ETIQUETA_PRIORIDAD } from './types'
 const ID_OPERADOR = 3
 const ID_TECNICO_NORTE = 2
 const ID_TECNICO_SUR = 11 // usuario de relleno: técnico activo de la cuadrilla 2
+const ID_ENCARGADO = 4
 
 function orden(id: number) {
   return base.ordenes.find((o) => o.id === id)!
@@ -188,7 +192,8 @@ describe('detalle de OT y pausas (#39)', () => {
     expect(await screen.findByText('Asignada', { selector: 'dd' })).toBeInTheDocument()
   })
 
-  it('tecnicoDeOtraCuadrilla_veElMensajeDeSinPermiso', async () => {
+  it('tecnicoDeOtraCuadrilla_otEnCurso_veElDetalleSinAcciones', async () => {
+    // #112 (invierte el caso de #47): ve el detalle de una OT ajena, pero no la opera.
     base.idSesion = ID_TECNICO_SUR
     expect(base.usuarios.find((u) => u.id === ID_TECNICO_SUR)).toMatchObject({
       rol: 'TECNICO',
@@ -196,7 +201,27 @@ describe('detalle de OT y pausas (#39)', () => {
     })
     renderizarRuta('/ordenes/1')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('no está asignada a tu cuadrilla')
+    expect(await screen.findByRole('heading', { name: 'Orden OT-0001' })).toBeInTheDocument()
+    expect(screen.getByText('Asignada', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pausar' })).not.toBeInTheDocument()
+  })
+
+  it('tecnicoDeOtraCuadrilla_otEnPausa_noPuedeReanudar', async () => {
+    base.idSesion = ID_TECNICO_SUR
+    renderizarRuta('/ordenes/2')
+
+    expect(await screen.findByRole('heading', { name: 'Orden OT-0002' })).toBeInTheDocument()
+    expect(screen.getByText('En pausa', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reanudar' })).not.toBeInTheDocument()
+  })
+
+  it('apiSimulada_encargadoDeStock_403AlVerLaOtYSusFotos', async () => {
+    base.idSesion = ID_ENCARGADO
+    for (const url of ['/ordenes/1', '/ordenes/1/fotos']) {
+      const error = await cliente.get(url).catch((e: unknown) => e)
+      expect(obtenerProblemDetail(error)?.status).toBe(403)
+    }
   })
 
   it('tecnicoDeOtraCuadrilla_otTerminada_veElDetalleSinPausar', async () => {
@@ -364,7 +389,7 @@ describe('fotos del incidente en el detalle de la OT (#85)', () => {
       target: { files: [new File([JPEG], 'poste.jpg', { type: 'image/jpeg' })] },
     })
 
-    expect(await screen.findByText('Se adjuntaron 1 foto.')).toBeInTheDocument()
+    expect(await screen.findByText('Se adjuntó 1 foto.')).toBeInTheDocument()
     expect(await screen.findByRole('img', { name: 'poste.jpg' })).toBeInTheDocument()
     expect(base.fotos.filter((f) => f.idIncidente === orden(1).idIncidente)).toHaveLength(1)
   })
@@ -379,5 +404,113 @@ describe('fotos del incidente en el detalle de la OT (#85)', () => {
 
     expect(await screen.findByLabelText('Agregar fotos')).toBeDisabled()
     expect(screen.getByText('El incidente ya tiene 3 fotos, el máximo.')).toBeInTheDocument()
+  })
+})
+
+describe('video del incidente en el detalle de la OT (#119)', () => {
+  const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
+
+  beforeEach(() => {
+    vi.mocked(leerDuracionVideo).mockReset().mockResolvedValue(20)
+  })
+
+  function agregarVideo() {
+    base.videos.push({
+      id: 1,
+      idIncidente: orden(1).idIncidente!,
+      nombreOriginal: 'semaforo.mp4',
+      tipo: 'video/mp4',
+      tamanioBytes: MP4.length,
+      subidoEn: new Date().toISOString(),
+    })
+  }
+
+  it('operador_agregaElVideoDespuesDelRegistro', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/1')
+
+    const selector = await screen.findByLabelText('Agregar video')
+    fireEvent.change(selector, {
+      target: { files: [new File([MP4], 'semaforo.mp4', { type: 'video/mp4' })] },
+    })
+
+    expect(await screen.findByText('Se adjuntó el video.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByLabelText('Agregar video')).not.toBeInTheDocument())
+    expect(base.videos.filter((v) => v.idIncidente === orden(1).idIncidente)).toHaveLength(1)
+  })
+
+  it('operador_videoDeMasDe60s_seRechazaSinSubir', async () => {
+    vi.mocked(leerDuracionVideo).mockResolvedValue(61.6)
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/1')
+
+    fireEvent.change(await screen.findByLabelText('Agregar video'), {
+      target: { files: [new File([MP4], 'largo.mp4', { type: 'video/mp4' })] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '«largo.mp4» dura 1 min 2 s: el máximo es 60 segundos.',
+    )
+    expect(base.videos).toHaveLength(0)
+  })
+
+  it('rechazoDelServidor_seMuestraElMotivo', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/1')
+
+    // Dice ser MP4, pero el contenido no es un video: lo detecta el servidor.
+    fireEvent.change(await screen.findByLabelText('Agregar video'), {
+      target: {
+        files: [new File([new Uint8Array([1, 2, 3])], 'falso.mp4', { type: 'video/mp4' })],
+      },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo subir el video: «falso.mp4» no es un video MP4, MOV ni WEBM.',
+    )
+  })
+
+  it('conVideo_seReproduceYNoPermiteAgregarOtro', async () => {
+    base.idSesion = ID_OPERADOR
+    agregarVideo()
+    renderizarRuta('/ordenes/1')
+
+    const video = await screen.findByLabelText('Video del incidente: semaforo.mp4')
+    expect(video.tagName).toBe('VIDEO')
+    expect(video).toHaveAttribute(
+      'src',
+      `/api/v1/incidentes/${orden(1).idIncidente}/video/contenido`,
+    )
+    expect(video).toHaveAttribute('preload', 'metadata')
+    expect(video).toHaveAttribute('controls')
+    expect(screen.queryByLabelText('Agregar video')).not.toBeInTheDocument()
+  })
+
+  it('tecnicoDeLaCuadrilla_veElVideo', async () => {
+    base.idSesion = ID_TECNICO_NORTE
+    agregarVideo()
+    renderizarRuta('/ordenes/1')
+
+    expect(await screen.findByLabelText('Video del incidente: semaforo.mp4')).toBeInTheDocument()
+  })
+
+  it('operador_alAgregarlo_pasaAVerseElReproductor', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/1')
+
+    fireEvent.change(await screen.findByLabelText('Agregar video'), {
+      target: { files: [new File([MP4], 'nuevo.mp4', { type: 'video/mp4' })] },
+    })
+
+    expect(await screen.findByLabelText('Video del incidente: nuevo.mp4')).toBeInTheDocument()
+  })
+
+  it('tecnicoDeLaCuadrilla_sinVideo_noVeNada', async () => {
+    base.idSesion = ID_TECNICO_NORTE
+    renderizarRuta('/ordenes/1')
+
+    await screen.findByRole('heading', { name: /OT-0001/ })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Video' })).toBeNull())
+    expect(screen.queryByLabelText('Agregar video')).not.toBeInTheDocument()
   })
 })

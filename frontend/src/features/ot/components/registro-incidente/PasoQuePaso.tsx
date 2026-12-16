@@ -2,10 +2,12 @@ import type { ChangeEvent } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 import type { CamposIncidente } from '../../esquemas'
 import type { FotoElegida } from '../../fotos'
+import type { VideoElegido } from '../../video'
 import { esCategoriaOtra, ETIQUETA_PRIORIDAD, PRIORIDADES, type CategoriaFalla } from '../../types'
 import { MensajeError } from './MensajeError'
 import { propsError } from './pasos'
 import { SelectorFotos } from './SelectorFotos'
+import { SelectorVideo } from './SelectorVideo'
 
 const MAXIMO_DESCRIPCION = 2000
 
@@ -15,15 +17,21 @@ type Props = {
   errorCategorias: boolean
   fotos: readonly FotoElegida[]
   onFotos: (fotos: FotoElegida[]) => void
+  video: VideoElegido | null
+  onVideo: (video: VideoElegido | null) => void
 }
 
-/** Paso 2: categoría, prioridad (sugerida por la categoría), descripción, fotos y tercero. */
+/**
+ * Paso 2: categoría, prioridad (sugerida por la categoría), descripción, fotos, video y tercero.
+ */
 export function PasoQuePaso({
   catalogo,
   cargandoCategorias,
   errorCategorias,
   fotos,
   onFotos,
+  video,
+  onVideo,
 }: Props) {
   const {
     control,
@@ -117,8 +125,9 @@ export function PasoQuePaso({
         <MensajeError campo="descripcion" />
       </div>
 
-      {/* No son campos del formulario: se suben después de crear el incidente (#71). */}
+      {/* No son campos del formulario: se suben después de crear el incidente (#71, #119). */}
       <SelectorFotos fotos={fotos} onCambio={onFotos} />
+      <SelectorVideo video={video} onCambio={onVideo} />
 
       <label className="registrar-incidente-casilla">
         <input type="checkbox" {...register('esTercero')} />

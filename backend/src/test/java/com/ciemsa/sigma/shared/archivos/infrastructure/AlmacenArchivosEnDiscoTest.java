@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.Resource;
 
 /** Unitario, sin Spring: un directorio temporal por test. */
 class AlmacenArchivosEnDiscoTest {
@@ -54,6 +55,30 @@ class AlmacenArchivosEnDiscoTest {
   @Test
   void ubicacionFueraDelDirectorio_rechazada() {
     assertThatThrownBy(() -> almacen.leer("../otro/archivo.jpg"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void recurso_esElMismoArchivoSinLeerloEntero() throws Exception {
+    String ubicacion = almacen.guardar(CONTENIDO, "mp4");
+
+    Resource recurso = almacen.recurso(ubicacion);
+
+    assertThat(recurso.contentLength()).isEqualTo(CONTENIDO.length);
+    try (var entrada = recurso.getInputStream()) {
+      assertThat(entrada.readAllBytes()).isEqualTo(CONTENIDO);
+    }
+  }
+
+  @Test
+  void recurso_inexistente_noEncontrado() {
+    assertThatThrownBy(() -> almacen.recurso("ab/no-existe.mp4"))
+        .isInstanceOf(NoEncontradoException.class);
+  }
+
+  @Test
+  void recurso_fueraDelDirectorio_rechazado() {
+    assertThatThrownBy(() -> almacen.recurso("../otro/archivo.mp4"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

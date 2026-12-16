@@ -165,7 +165,7 @@ class CuadrillaControllerTest {
   @Test
   void activar_cuadrillaInactiva_devuelve204() throws Exception {
     Cuadrilla norte = Cuadrilla.crear("Norte", "Norte");
-    norte.desactivar(0);
+    norte.desactivar(0, 0);
     cuadrillaRepository.save(norte);
 
     accion(norte, "activar").andExpect(status().isNoContent());

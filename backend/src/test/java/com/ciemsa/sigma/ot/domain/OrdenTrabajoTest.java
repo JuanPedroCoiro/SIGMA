@@ -43,7 +43,7 @@ class OrdenTrabajoTest {
 
   @Test
   void preventiva_noTieneSlaNiIncidente() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
 
     assertThat(ot.getTipo()).isEqualTo(TipoOT.PREVENTIVA);
     assertThat(ot.getEstado()).isEqualTo(EstadoOT.PENDIENTE);
@@ -51,6 +51,48 @@ class OrdenTrabajoTest {
     assertThat(ot.getInicioSla()).isNull();
     assertThat(ot.getFechaLimite()).isNull();
     assertThat(ot.estaVencida(INICIO.plusSeconds(3600 * 24 * 365))).isFalse();
+    assertThat(ot.getDescripcion()).isEqualTo("Mantenimiento preventivo");
+    assertThat(ot.getFechaPrevista()).isEqualTo(FECHA);
+    assertThat(ot.getFechaEjecucion()).isNull();
+    assertThat(ot.getIdCuadrilla()).isNull();
+  }
+
+  @Test
+  void preventiva_descripcionConEspacios_laGuardaSinEllos() {
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "  Limpiar el gabinete  ", FECHA, INICIO);
+
+    assertThat(ot.getDescripcion()).isEqualTo("Limpiar el gabinete");
+  }
+
+  @Test
+  void preventiva_sinDescripcion_lanzaReglaNegocio() {
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, "  ", FECHA, INICIO))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @Test
+  void preventiva_descripcionDemasiadoLarga_lanzaReglaNegocio() {
+    String larga = "a".repeat(OrdenTrabajo.LARGO_MAXIMO_DESCRIPCION + 1);
+
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, larga, FECHA, INICIO))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @Test
+  void preventiva_sinFechaPrevista_lanzaNullPointer() {
+    assertThatThrownBy(() -> OrdenTrabajo.preventiva(10L, "Revisión", null, INICIO))
+        .isInstanceOf(NullPointerException.class);
+  }
+
+  @Test
+  void liberar_preventiva_conservaLaFechaPrevista() {
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
+    ot.asignar(7L, FECHA.plusDays(2), INICIO);
+
+    ot.liberar(INICIO.plusSeconds(60));
+
+    assertThat(ot.getFechaEjecucion()).isNull();
+    assertThat(ot.getFechaPrevista()).isEqualTo(FECHA);
   }
 
   @Test
@@ -94,7 +136,7 @@ class OrdenTrabajoTest {
 
     assertThat(ot.extraerEventos(USUARIO))
         .containsExactly(
-            new OrdenGenerada(99L, null, USUARIO, INICIO),
+            new OrdenGenerada(99L, TipoOT.CORRECTIVA, null, USUARIO, INICIO),
             new EstadoOrdenCambiado(99L, EstadoOT.PENDIENTE, EstadoOT.ASIGNADA, USUARIO, asignada),
             new OrdenAsignada(99L, null, 7L, null, FECHA, USUARIO, asignada),
             new EstadoOrdenCambiado(
@@ -160,17 +202,18 @@ class OrdenTrabajoTest {
 
   @Test
   void extraerEventos_transicionInvalida_noAgregaEvento() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
     ReflectionTestUtils.setField(ot, "id", 5L);
     ot.extraerEventos(USUARIO);
 
-    assertThatThrownBy(() -> ot.validar(INICIO)).isInstanceOf(TransicionInvalidaException.class);
+    assertThatThrownBy(() -> ot.validar("Sin enlace", INICIO))
+        .isInstanceOf(TransicionInvalidaException.class);
     assertThat(ot.extraerEventos(USUARIO)).isEmpty();
   }
 
   @Test
   void extraerEventos_otSinGuardar_lanzaIllegalState() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, FECHA, INICIO);
+    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO);
 
     assertThatThrownBy(() -> ot.extraerEventos(USUARIO)).isInstanceOf(IllegalStateException.class);
   }
@@ -327,6 +370,251 @@ class OrdenTrabajoTest {
     assertThat(ot.getMotivoObservacion()).isEqualTo("Falta la foto del después");
   }
 
+  // --- Verificación remota (HU-09, CU-5 3b) ---
+
+  @Test
+  void verificar_comunica_guardaElResultadoYSigueCerrada() {
+    OrdenTrabajo ot = cerrada();
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, "  Comunica desde las 10  ", verificada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isEqualTo(ResultadoVerificacion.COMUNICA);
+    assertThat(ot.getComentarioVerificacion()).isEqualTo("Comunica desde las 10");
+    assertThat(ot.getVerificadaEn()).isEqualTo(verificada);
+    assertThat(ot.getMotivoObservacion()).isNull();
+  }
+
+  @Test
+  void verificar_comentarioEnBlanco_quedaSinComentario() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, "   ", INICIO.plusSeconds(120));
+
+    assertThat(ot.getComentarioVerificacion()).isNull();
+  }
+
+  @Test
+  void verificar_noComunica_vuelveAAsignadaALaMismaCuadrillaConElMotivo() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(
+        ResultadoVerificacion.NO_COMUNICA, "Sin respuesta al ping", INICIO.plusSeconds(120));
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.ASIGNADA);
+    assertThat(ot.getIdCuadrilla()).isEqualTo(7L);
+    assertThat(ot.getMotivoObservacion())
+        .isEqualTo("Verificación remota: no comunica. Sin respuesta al ping");
+    assertThat(ot.getObservadaEn()).isEqualTo(INICIO.plusSeconds(120));
+  }
+
+  @Test
+  void verificar_noComunicaSinComentario_motivoSoloConElPrefijo() {
+    OrdenTrabajo ot = cerrada();
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, null, INICIO.plusSeconds(120));
+
+    assertThat(ot.getMotivoObservacion()).isEqualTo("Verificación remota: no comunica.");
+  }
+
+  @Test
+  void verificar_comentarioMaximo_elMotivoEntraEnLaObservacion() {
+    OrdenTrabajo ot = cerrada();
+    String comentario = "x".repeat(OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION);
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, comentario, INICIO.plusSeconds(120));
+
+    assertThat(ot.getMotivoObservacion()).hasSizeLessThanOrEqualTo(500).endsWith(comentario);
+  }
+
+  @Test
+  void verificar_comentarioDeMasDe450_lanzaReglaNegocioYNoCambia() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    String largo = "x".repeat(OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION + 1);
+
+    assertThatThrownBy(
+            () -> ot.verificar(ResultadoVerificacion.NO_COMUNICA, largo, INICIO.plusSeconds(120)))
+        .isInstanceOf(ReglaNegocioException.class);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.extraerEventos(4L)).isEmpty();
+  }
+
+  @Test
+  void extraerEventos_verificarComunica_soloOrdenVerificada() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.COMUNICA, null, verificada);
+
+    assertThat(ot.extraerEventos(4L))
+        .containsExactly(
+            new OrdenVerificada(99L, ResultadoVerificacion.COMUNICA, null, 4L, verificada));
+  }
+
+  @Test
+  void extraerEventos_verificarNoComunica_cambioDeEstadoYOrdenVerificadaSinOrdenObservada() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant verificada = INICIO.plusSeconds(120);
+
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, " Apagado ", verificada);
+
+    assertThat(ot.extraerEventos(4L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.ASIGNADA, 4L, verificada),
+            new OrdenVerificada(99L, ResultadoVerificacion.NO_COMUNICA, "Apagado", 4L, verificada));
+  }
+
+  @Test
+  void validar_sinVerificacionNiMotivo_lanzaVerificacionFaltanteYNoCambia() {
+    OrdenTrabajo ot = cerrada();
+
+    for (String motivo : new String[] {null, "   "}) {
+      assertThatThrownBy(() -> ot.validar(motivo, INICIO.plusSeconds(120)))
+          .isInstanceOf(VerificacionFaltanteException.class)
+          .extracting("tipo")
+          .isEqualTo("verificacion-faltante");
+    }
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getValidadaEn()).isNull();
+  }
+
+  @Test
+  void validar_sinVerificacionConMotivo_loGuardaYPublicaOrdenValidadaSinVerificacion() {
+    OrdenTrabajo ot = cerrada();
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(120);
+
+    ot.validar("  El cruce no tiene enlace  ", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getMotivoSinVerificacion()).isEqualTo("El cruce no tiene enlace");
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada),
+            new OrdenValidadaSinVerificacion(99L, "El cruce no tiene enlace", 1L, validada));
+  }
+
+  @Test
+  void validar_motivoDeMasDe500_lanzaReglaNegocio() {
+    OrdenTrabajo ot = cerrada();
+
+    assertThatThrownBy(() -> ot.validar("x".repeat(501), INICIO.plusSeconds(120)))
+        .isInstanceOf(ReglaNegocioException.class);
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  @Test
+  void validar_conComunica_ignoraElMotivoYSoloCambiaElEstado() {
+    OrdenTrabajo ot = cerrada();
+    ot.verificar(ResultadoVerificacion.COMUNICA, null, INICIO.plusSeconds(120));
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(180);
+
+    ot.validar("No hacía falta", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getMotivoSinVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada));
+  }
+
+  @Test
+  void noComunicaYCerrarDeNuevo_laVerificacionAnteriorSeBorra() {
+    OrdenTrabajo ot = cerrada();
+    ot.verificar(ResultadoVerificacion.NO_COMUNICA, "Apagado", INICIO.plusSeconds(120));
+    ot.iniciar(INICIO.plusSeconds(180));
+
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(240));
+
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.getComentarioVerificacion()).isNull();
+    assertThat(ot.getVerificadaEn()).isNull();
+    assertThatThrownBy(() -> ot.validar(null, INICIO.plusSeconds(300)))
+        .isInstanceOf(VerificacionFaltanteException.class);
+  }
+
+  // --- Verificación solo en las de monitoreo (#167) ---
+
+  @Test
+  void requiereVerificacion_soloLaDeUnIncidenteDeMonitoreo() {
+    assertThat(cerrada().requiereVerificacion()).isTrue();
+    assertThat(cerrada(OrigenIncidente.RECLAMO_ORGANISMO).requiereVerificacion()).isFalse();
+    assertThat(preventivaCerrada().requiereVerificacion()).isFalse();
+  }
+
+  @Test
+  void requiereVerificacion_porOrigen_soloMonitoreo() {
+    assertThat(OrdenTrabajo.requiereVerificacion(OrigenIncidente.MONITOREO)).isTrue();
+    assertThat(OrdenTrabajo.requiereVerificacion(OrigenIncidente.RECLAMO_ORGANISMO)).isFalse();
+    assertThat(OrdenTrabajo.requiereVerificacion(null)).isFalse();
+  }
+
+  @Test
+  void validar_reclamoSinVerificacionNiMotivo_quedaValidadaSinEventoDeVerificacion() {
+    assertValidaSinVerificacion(cerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void validar_preventivaSinVerificacionNiMotivo_quedaValidadaSinEventoDeVerificacion() {
+    assertValidaSinVerificacion(preventivaCerrada());
+  }
+
+  @Test
+  void verificar_reclamo_lanzaVerificacionNoAplicaYNoCambia() {
+    assertVerificarNoAplica(cerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void verificar_preventiva_lanzaVerificacionNoAplicaYNoCambia() {
+    assertVerificarNoAplica(preventivaCerrada());
+  }
+
+  /** Sin verificación no pide el motivo, lo ignora si viene y no publica SIN_VERIFICAR. */
+  private static void assertValidaSinVerificacion(OrdenTrabajo ot) {
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(120);
+
+    ot.validar("No hacía falta", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getValidadaEn()).isEqualTo(validada);
+    assertThat(ot.getMotivoSinVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada));
+  }
+
+  private static void assertVerificarNoAplica(OrdenTrabajo ot) {
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+
+    for (ResultadoVerificacion resultado : ResultadoVerificacion.values()) {
+      assertThatThrownBy(() -> ot.verificar(resultado, null, INICIO.plusSeconds(120)))
+          .isInstanceOf(VerificacionNoAplicaException.class)
+          .extracting("tipo")
+          .isEqualTo("verificacion-no-aplica");
+    }
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L)).isEmpty();
+  }
+
   @Test
   void cerradaEnPlazo_justoEnElLimite_cumple() {
     OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
@@ -345,7 +633,7 @@ class OrdenTrabajoTest {
     ot.iniciar(INICIO);
     ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), LIMITE.plusSeconds(1));
 
-    ot.validar(LIMITE.plusSeconds(60));
+    ot.validar("Sin enlace", LIMITE.plusSeconds(60));
 
     assertThat(ot.cerradaEnPlazo()).isFalse();
   }
@@ -426,8 +714,35 @@ class OrdenTrabajoTest {
     return ot;
   }
 
+  /**
+   * De un incidente de monitoreo, en proceso con la cuadrilla 7 y cerrada técnicamente un minuto
+   * después del inicio.
+   */
+  private static OrdenTrabajo cerrada() {
+    return cerrada(OrigenIncidente.MONITOREO);
+  }
+
+  private static OrdenTrabajo cerrada(OrigenIncidente origen) {
+    return cerrar(correctiva(origen, null));
+  }
+
+  private static OrdenTrabajo preventivaCerrada() {
+    return cerrar(OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO));
+  }
+
+  private static OrdenTrabajo cerrar(OrdenTrabajo ot) {
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
+    ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
+    return ot;
+  }
+
   private static OrdenTrabajo correctiva(ReglaSLA regla) {
-    return Incidente.registrar(10L, OrigenIncidente.MONITOREO, 2L, Prioridad.ALTA, "Apagado", 3L)
+    return correctiva(OrigenIncidente.MONITOREO, regla);
+  }
+
+  private static OrdenTrabajo correctiva(OrigenIncidente origen, ReglaSLA regla) {
+    return Incidente.registrar(10L, origen, 2L, Prioridad.ALTA, "Apagado", 3L)
         .generarOrdenCorrectiva(INICIO, regla);
   }
 

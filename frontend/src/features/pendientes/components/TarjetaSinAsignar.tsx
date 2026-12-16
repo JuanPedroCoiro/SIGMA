@@ -1,4 +1,5 @@
 import { isAxiosError } from 'axios'
+import { useState } from 'react'
 import {
   obtenerProblemDetail,
   tipoProblema,
@@ -20,10 +21,12 @@ type Props = {
  * Qué pasó al tomar: si ya no estaba pendiente (otra cuadrilla la tomó o la Jefatura la asignó al
  * mismo tiempo), el backend responde 400 con estadoActual, o 409 si chocó con otra versión de la OT.
  */
+function sinConexion(error: unknown) {
+  return isAxiosError(error) && !error.response
+}
+
 function mensajeErrorToma(error: unknown, numero: string) {
-  if (isAxiosError(error) && !error.response) {
-    return 'No hay conexión. Volvé a intentar cuando tengas señal.'
-  }
+  if (sinConexion(error)) return 'No hay conexión. Cuando tengas señal, tocá «Reintentar».'
   const problema = obtenerProblemDetail(error)
   if (tipoProblema(problema) === TIPOS_PROBLEMA.transicionInvalida || problema?.status === 409) {
     return `${numero} ya no está pendiente: la tomó otra cuadrilla o la asignó la Jefatura.`
@@ -42,14 +45,18 @@ export function TarjetaSinAsignar({ orden, onTomada, onError }: Props) {
   const { instalacion } = orden
   const comoLlegar = enlaceComoLlegar(instalacion.latitud, instalacion.longitud)
   const titulo = `titulo-sin-asignar-${orden.id}`
+  /** Sin conexión, el botón pasa a «Reintentar», como en el cierre (#147). */
+  const [reintentar, setReintentar] = useState(false)
 
   async function alTomar() {
+    setReintentar(false)
     try {
       await tomar.mutateAsync()
       onTomada(
         `Tomaste ${orden.numero}: quedó asignada a tu cuadrilla para hoy y ya está en tus OTs.`,
       )
     } catch (e) {
+      setReintentar(sinConexion(e))
       onError(mensajeErrorToma(e, orden.numero))
     }
   }
@@ -95,11 +102,11 @@ export function TarjetaSinAsignar({ orden, onTomada, onError }: Props) {
         <button
           type="button"
           className="boton boton-primario boton-grande"
-          aria-label={`Tomar ${orden.numero}`}
+          aria-label={reintentar ? `Reintentar tomar ${orden.numero}` : `Tomar ${orden.numero}`}
           disabled={tomar.isPending}
           onClick={alTomar}
         >
-          {tomar.isPending ? 'Tomando...' : 'Tomar OT'}
+          {tomar.isPending ? 'Tomando...' : reintentar ? 'Reintentar' : 'Tomar OT'}
         </button>
         {comoLlegar && (
           <a

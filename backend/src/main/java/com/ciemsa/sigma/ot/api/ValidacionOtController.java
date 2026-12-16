@@ -29,9 +29,11 @@ public class ValidacionOtController {
    */
   @PostMapping("/{id}/validar")
   public OrdenTrabajoDetalle validar(
-      @PathVariable Long id, @RequestBody(required = false) ValidarOtRequest req) {
+      @PathVariable Long id, @Valid @RequestBody(required = false) ValidarOtRequest req) {
     boolean aceptarSinFotos = req != null && req.aceptarSinFotos();
-    return OrdenTrabajoDetalle.de(validacionOtService.validar(id, aceptarSinFotos));
+    String motivoSinVerificacion = req == null ? null : req.motivoSinVerificacion();
+    return OrdenTrabajoDetalle.de(
+        validacionOtService.validar(id, aceptarSinFotos, motivoSinVerificacion));
   }
 
   /** 4a: Cerrada técnica → Asignada, a la misma cuadrilla, con el motivo. */

@@ -7,6 +7,7 @@ import com.ciemsa.sigma.ot.domain.MomentoFoto;
 import com.ciemsa.sigma.ot.domain.MotivoPausa;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.PausaOT;
+import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
 import com.ciemsa.sigma.ot.domain.TiemposOT;
 import com.ciemsa.sigma.ot.domain.TipoOT;
 import java.time.Instant;
@@ -18,13 +19,20 @@ import java.util.Map;
 /**
  * Detalle de una OT: estado, instalación, cuadrilla, incidente, SLA, pausa en curso, tiempos e
  * historial de pausas con quién pausó y reanudó (#57). {@code cuadrilla} es null si no está
- * asignada; {@code incidente}, si es preventiva; {@code tiempos}, si la OT ya no está abierta;
- * {@code iniciadaEn}, si no empezó; {@code cierre}, si nunca se cerró (HU-07). {@code tramos}: qué
+ * asignada; {@code incidente}, si es preventiva; {@code descripcion} (el trabajo) y {@code
+ * fechaPrevista}, si es correctiva (HU-06); {@code tiempos}, si la OT ya no está abierta; {@code
+ * iniciadaEn}, si no empezó; {@code cierre}, si nunca se cerró (HU-07). {@code tramos}: qué
  * cuadrilla tuvo la OT y cuándo, del más viejo al más nuevo (HU-20). Para validar (HU-09, CU-5):
  * {@code cerradaEnPlazo} se mide con la fecha del cierre técnico (null sin cierre o sin SLA);
  * {@code observacion}, la última de la Jefatura (null si nunca se observó); {@code validadaEn},
  * null si no se validó; {@code fotosFaltantes}, los momentos Antes y Después sin foto en el último
- * cierre, solo mientras está cerrada técnicamente.
+ * cierre, solo mientras está cerrada técnicamente; {@code requiereVerificacion}, si lleva la
+ * verificación remota (CU-5 3b, solo las de incidentes de monitoreo, #167). {@code puedeOperar}
+ * (#112): si el usuario actual pasa el control de cuadrilla de las acciones de ejecución (pausar,
+ * reanudar, iniciar, cerrar, liberar), con la regla de AccesoOt.buscarParaModificar: un técnico,
+ * solo en las de su cuadrilla; Operador y Jefatura, siempre. No dice si el estado lo permite, ni
+ * cubre tomar (una pendiente no es de ninguna cuadrilla) ni las acciones de la Jefatura, que van
+ * por rol.
  */
 public record OrdenTrabajoDetalle(
     Long id,
@@ -34,6 +42,8 @@ public record OrdenTrabajoDetalle(
     DetalleOt.Instalacion instalacion,
     DetalleOt.Cuadrilla cuadrilla,
     DetalleOt.Incidente incidente,
+    String descripcion,
+    LocalDate fechaPrevista,
     LocalDate fechaEjecucion,
     Instant inicioSla,
     Instant fechaLimite,
@@ -47,8 +57,12 @@ public record OrdenTrabajoDetalle(
     List<DetalleOt.Tramo> tramos,
     Boolean cerradaEnPlazo,
     Observacion observacion,
+    boolean requiereVerificacion,
+    Verificacion verificacion,
+    String motivoSinVerificacion,
     Instant validadaEn,
-    List<MomentoFoto> fotosFaltantes) {
+    List<MomentoFoto> fotosFaltantes,
+    boolean puedeOperar) {
 
   static OrdenTrabajoDetalle de(DetalleOt detalle) {
     OrdenTrabajo ot = detalle.ordenTrabajo();
@@ -62,6 +76,8 @@ public record OrdenTrabajoDetalle(
         detalle.instalacion(),
         detalle.cuadrilla(),
         detalle.incidente(),
+        ot.getDescripcion(),
+        ot.getFechaPrevista(),
         ot.getFechaEjecucion(),
         ot.getInicioSla(),
         ot.getFechaLimite(),
@@ -75,8 +91,13 @@ public record OrdenTrabajoDetalle(
         detalle.tramos(),
         ot.cerradaEnPlazo(),
         Observacion.de(ot),
+        OrdenTrabajo.requiereVerificacion(
+            detalle.incidente() == null ? null : detalle.incidente().origen()),
+        Verificacion.de(ot),
+        ot.getMotivoSinVerificacion(),
         ot.getValidadaEn(),
-        detalle.fotosFaltantes());
+        detalle.fotosFaltantes(),
+        detalle.puedeOperar());
   }
 
   /**
@@ -89,6 +110,21 @@ public record OrdenTrabajoDetalle(
       return ot.getMotivoObservacion() == null
           ? null
           : new Observacion(ot.getMotivoObservacion(), ot.getObservadaEn());
+    }
+  }
+
+  /**
+   * La verificación remota del último cierre (HU-09, CU-5 3b). Null si no se verificó: la Jefatura
+   * tiene que indicar el motivo para validar.
+   */
+  public record Verificacion(
+      ResultadoVerificacion resultado, String comentario, Instant verificadaEn) {
+
+    static Verificacion de(OrdenTrabajo ot) {
+      return ot.getResultadoVerificacion() == null
+          ? null
+          : new Verificacion(
+              ot.getResultadoVerificacion(), ot.getComentarioVerificacion(), ot.getVerificadaEn());
     }
   }
 

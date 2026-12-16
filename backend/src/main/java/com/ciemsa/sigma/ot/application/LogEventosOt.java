@@ -35,7 +35,7 @@ class LogEventosOt {
 
   @TransactionalEventListener(fallbackExecution = true)
   public void on(OrdenGenerada e) {
-    log.info("OT {} generada para el incidente {}", e.idOrdenTrabajo(), e.idIncidente());
+    log.info("OT {} {} generada (incidente: {})", e.idOrdenTrabajo(), e.tipo(), e.idIncidente());
   }
 
   @TransactionalEventListener(fallbackExecution = true)

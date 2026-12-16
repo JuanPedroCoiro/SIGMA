@@ -7,8 +7,10 @@ import {
 } from '../../../shared/lib/fechas'
 import { AccionesPausa } from '../components/AccionesPausa'
 import { AccionesValidacion } from '../components/AccionesValidacion'
+import { AccionesVerificacion } from '../components/AccionesVerificacion'
 import { PlazoCierre } from '../components/PlazoCierre'
 import { FotosDelIncidente } from '../components/FotosIncidente'
+import { VideoDelIncidente } from '../components/VideoIncidente'
 import { FotosDeLaIntervencion } from '../components/FotosIntervencion'
 import { formatearDuracion } from '../duracion'
 import { useOrden } from '../hooks/useOrden'
@@ -17,6 +19,7 @@ import {
   ETIQUETA_MOTIVO,
   ETIQUETA_ORIGEN,
   ETIQUETA_PRIORIDAD,
+  ETIQUETA_RESULTADO_VERIFICACION,
   MOTIVO_QUE_REINICIA_SLA,
   MOTIVOS_PAUSA,
   type EstadoOT,
@@ -36,13 +39,14 @@ const ESTADOS_EN_CORRECCION: readonly EstadoOT[] = [
 function mensajeDeError(error: unknown) {
   const status = obtenerProblemDetail(error)?.status
   if (status === 404) return 'No existe la orden de trabajo.'
-  if (status === 403) return 'No tenés permiso para ver esta OT: no está asignada a tu cuadrilla.'
+  if (status === 403) return 'No tenés permiso para ver esta OT.'
   return 'No se pudo cargar la OT. Volvé a intentar en unos minutos.'
 }
 
 /**
  * Detalle de una OT: estado, vencimiento, pausa en curso, tiempos e historial de pausas (#39);
- * instalación, cuadrilla, incidente y quién pausó y reanudó (#57).
+ * instalación, cuadrilla, incidente y quién pausó y reanudó (#57). Un técnico ve cualquier OT, pero
+ * las acciones solo aparecen si la puede operar (#112).
  */
 export function OrdenDetallePage() {
   const id = Number(useParams().id)
@@ -102,7 +106,8 @@ export function OrdenDetallePage() {
         </div>
       )}
 
-      <AccionesPausa orden={datos} />
+      {/* Además de lo que AccionesPausa filtra por estado: un técnico, solo en las de su cuadrilla. */}
+      {datos.puedeOperar && <AccionesPausa orden={datos} />}
 
       {datos.cierre && <Cierre orden={datos} />}
 
@@ -242,10 +247,14 @@ function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
             valor={`${orden.observacion.motivo} (${formatearFechaHoraMontevideo(orden.observacion.observadaEn)})`}
           />
         )}
+        {vigente && orden.requiereVerificacion && (
+          <Fila termino="Verificación remota" valor={textoVerificacion(orden)} />
+        )}
         {orden.validadaEn && (
           <Fila termino="Validada" valor={formatearFechaHoraMontevideo(orden.validadaEn)} />
         )}
       </dl>
+      <AccionesVerificacion orden={orden} />
       <AccionesValidacion orden={orden} />
     </section>
   )
@@ -265,8 +274,24 @@ function Incidente({ incidente }: { incidente: IncidenteDeOT }) {
         {incidente.causa && <Fila termino="Causa" valor={incidente.causa} />}
       </dl>
       <FotosDelIncidente idIncidente={incidente.id} />
+      <VideoDelIncidente idIncidente={incidente.id} />
     </section>
   )
+}
+
+/**
+ * La verificación remota del último cierre (HU-09, CU-5 3b): el resultado con su fecha y
+ * comentario, o por qué se validó sin ella.
+ */
+function textoVerificacion(orden: OrdenTrabajoDetalle) {
+  const verificacion = orden.verificacion
+  if (verificacion) {
+    const texto = `${ETIQUETA_RESULTADO_VERIFICACION[verificacion.resultado]} (${formatearFechaHoraMontevideo(verificacion.verificadaEn)})`
+    return verificacion.comentario ? `${texto}: ${verificacion.comentario}` : texto
+  }
+  return orden.motivoSinVerificacion
+    ? `Sin verificar. Se validó igual: ${orden.motivoSinVerificacion}`
+    : 'Sin verificar'
 }
 
 function Fila({ termino, valor }: { termino: string; valor: string }) {

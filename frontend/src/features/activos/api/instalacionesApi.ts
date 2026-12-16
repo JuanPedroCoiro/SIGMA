@@ -4,6 +4,7 @@ import type {
   EntradaHistorial,
   FichaInstalacion,
   Instalacion,
+  InstalacionEnMapa,
   ResultadoImportacion,
 } from '../types'
 
@@ -33,6 +34,15 @@ export async function buscarInstalaciones(texto: string): Promise<PageResponse<I
 /** Instalaciones activas con sus coordenadas, sin paginar, para el mapa (HU-11, #70). */
 export async function listarInstalacionesMapa(): Promise<Instalacion[]> {
   const res = await cliente.get<Instalacion[]>('/instalaciones/mapa')
+  return res.data
+}
+
+/**
+ * Las activas con su color y los datos de la ficha flotante, para la pantalla del mapa (HU-11,
+ * CU-20, #146). Jefatura, Operador y Técnico.
+ */
+export async function listarEstadoMapa(): Promise<InstalacionEnMapa[]> {
+  const res = await cliente.get<InstalacionEnMapa[]>('/mapa/instalaciones')
   return res.data
 }
 

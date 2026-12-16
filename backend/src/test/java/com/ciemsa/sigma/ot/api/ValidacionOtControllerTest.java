@@ -29,6 +29,7 @@ import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
 import com.ciemsa.sigma.ot.domain.ReglaSLA;
+import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
 import com.ciemsa.sigma.ot.domain.TipoImagen;
 import com.ciemsa.sigma.ot.infrastructure.AdjuntoRepository;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
@@ -60,9 +61,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Validar u observar una OT cerrada (#91, HU-09, CU-5) contra PostgreSQL. Las OTs son correctivas
- * MEDIA de MTOP, asignadas a Norte y cerradas técnicamente con el dominio; las fotos del cierre se
- * guardan por el repositorio (validar solo mira sus datos, no los archivos).
+ * Validar, observar o verificar una OT cerrada (#91 y #140, HU-09, CU-5) contra PostgreSQL. Las OTs
+ * son correctivas MEDIA de MTOP, asignadas a Norte y cerradas técnicamente con el dominio; las
+ * fotos del cierre se guardan por el repositorio (validar solo mira sus datos, no los archivos).
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -71,6 +72,11 @@ class ValidacionOtControllerTest {
   private static final String ORDENES = "/api/v1/ordenes";
   private static final String POR_VALIDAR = "/api/v1/pendientes/por-validar";
   private static final String HASH = "$2a$10$hashDePrueba";
+
+  /** Valida igual sin fotos (3a) y sin verificación remota (3b). */
+  private static final String SIN_FOTOS_NI_VERIFICACION =
+      "{\"aceptarSinFotos\": true, \"motivoSinVerificacion\": \"Sin enlace\"}";
+
   private static final CierreTecnico CIERRE =
       new CierreTecnico("Lámpara roja quemada", "Cambio de lámpara", null);
 
@@ -144,6 +150,7 @@ class ValidacionOtControllerTest {
   void validar_conAntesYDespues_quedaValidadaYEnLaBitacora() throws Exception {
     OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
     guardarFotos(ot, MomentoFoto.ANTES, MomentoFoto.DESPUES);
+    verificar(operador, ot, "COMUNICA", null).andExpect(status().isOk());
 
     validar(jefatura, ot, null)
         .andExpect(status().isOk())
@@ -187,7 +194,7 @@ class ValidacionOtControllerTest {
   void validar_sinFotosConfirmado_quedaValidada() throws Exception {
     OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
 
-    validar(jefatura, ot, "{\"aceptarSinFotos\": true}")
+    validar(jefatura, ot, SIN_FOTOS_NI_VERIFICACION)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.estado").value("VALIDADA"));
   }
@@ -195,9 +202,9 @@ class ValidacionOtControllerTest {
   @Test
   void validar_yaValidada_400ConElEstadoActual() throws Exception {
     OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
-    validar(jefatura, ot, "{\"aceptarSinFotos\": true}").andExpect(status().isOk());
+    validar(jefatura, ot, SIN_FOTOS_NI_VERIFICACION).andExpect(status().isOk());
 
-    validar(jefatura, ot, "{\"aceptarSinFotos\": true}")
+    validar(jefatura, ot, SIN_FOTOS_NI_VERIFICACION)
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.type").value("/errores/transicion-invalida"))
         .andExpect(jsonPath("$.estadoActual").value("VALIDADA"));
@@ -329,12 +336,210 @@ class ValidacionOtControllerTest {
   @Test
   void detalle_validada_traeLaFechaDeValidacion() throws Exception {
     OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
-    validar(jefatura, ot, "{\"aceptarSinFotos\": true}").andExpect(status().isOk());
+    validar(jefatura, ot, SIN_FOTOS_NI_VERIFICACION).andExpect(status().isOk());
 
     detalle(ot)
         .andExpect(jsonPath("$.validadaEn").isNotEmpty())
         .andExpect(jsonPath("$.cerradaEnPlazo").value(true))
         .andExpect(jsonPath("$.fotosFaltantes").isEmpty());
+  }
+
+  // --- Verificación remota (#140, 3b) ---
+
+  @Test
+  void verificar_operadorComunica_quedaCerradaConElResultadoYEnLaBitacora() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    verificar(operador, ot, "COMUNICA", "  Comunica desde las 10  ")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("CERRADA_TECNICA"))
+        .andExpect(jsonPath("$.verificacion.resultado").value("COMUNICA"))
+        .andExpect(jsonPath("$.verificacion.comentario").value("Comunica desde las 10"))
+        .andExpect(jsonPath("$.verificacion.verificadaEn").isNotEmpty());
+
+    OrdenTrabajo guardada = ordenTrabajoRepository.findById(ot.getId()).orElseThrow();
+    assertThat(guardada.getResultadoVerificacion()).isEqualTo(ResultadoVerificacion.COMUNICA);
+    assertThat(bitacora(ot, "VERIFICACION"))
+        .singleElement()
+        .satisfies(
+            r -> {
+              assertThat(r.get("id_usuario")).isEqualTo(operador.getId());
+              assertThat(r.get("resultado")).isEqualTo("COMUNICA");
+              assertThat(r.get("comentario")).isEqualTo("Comunica desde las 10");
+            });
+  }
+
+  @Test
+  void verificar_noComunica_vuelveALaMismaCuadrillaConElMotivoYEnLaBitacora() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    verificar(operador, ot, "NO_COMUNICA", "Sin respuesta al ping")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("ASIGNADA"))
+        .andExpect(jsonPath("$.cuadrilla.id").value(norte.getId()))
+        .andExpect(
+            jsonPath("$.observacion.motivo")
+                .value("Verificación remota: no comunica. Sin respuesta al ping"));
+
+    assertThat(bitacora(ot, "VERIFICACION"))
+        .singleElement()
+        .satisfies(r -> assertThat(r.get("resultado")).isEqualTo("NO_COMUNICA"));
+    assertThat(bitacora(ot, "CAMBIO_ESTADO"))
+        .singleElement()
+        .satisfies(r -> assertThat(r.get("estado_nuevo")).isEqualTo("ASIGNADA"));
+    assertThat(bitacora(ot, "OBSERVACION")).isEmpty();
+  }
+
+  @Test
+  void verificar_jefatura_tambienPuede() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    verificar(jefatura, ot, "COMUNICA", null)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.verificacion.comentario").value(nullValue()));
+  }
+
+  @Test
+  void verificar_sinResultado_400YNoCambia() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    mvc.perform(
+            post(ORDENES + "/" + ot.getId() + "/verificacion")
+                .with(user(operador))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comentario\": \"Sin resultado\"}"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(ordenTrabajoRepository.findById(ot.getId()).orElseThrow().getVerificadaEn())
+        .isNull();
+  }
+
+  @Test
+  void verificar_comentarioDeMasDe450_400() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    verificar(operador, ot, "NO_COMUNICA", "x".repeat(451)).andExpect(status().isBadRequest());
+
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  @Test
+  void verificar_enProceso_400TransicionInvalida() throws Exception {
+    OrdenTrabajo ot = guardarEnProceso();
+
+    verificar(operador, ot, "COMUNICA", null)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/transicion-invalida"))
+        .andExpect(jsonPath("$.estadoActual").value("EN_PROCESO"));
+  }
+
+  @Test
+  void verificar_inexistente_404() throws Exception {
+    mvc.perform(
+            post(ORDENES + "/999999/verificacion")
+                .with(user(operador))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"resultado\": \"COMUNICA\"}"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void validar_sinVerificacionNiMotivo_409VerificacionFaltanteYNoCambia() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    validar(jefatura, ot, "{\"aceptarSinFotos\": true}")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.type").value("/errores/verificacion-faltante"));
+
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  @Test
+  void validar_sinVerificacionConMotivo_quedaValidadaConElMotivoYEnLaBitacora() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    validar(
+            jefatura,
+            ot,
+            "{\"aceptarSinFotos\": true, \"motivoSinVerificacion\": \" El cruce no tiene enlace \"}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("VALIDADA"))
+        .andExpect(jsonPath("$.motivoSinVerificacion").value("El cruce no tiene enlace"));
+
+    assertThat(bitacora(ot, "VERIFICACION"))
+        .singleElement()
+        .satisfies(
+            r -> {
+              assertThat(r.get("id_usuario")).isEqualTo(jefatura.getId());
+              assertThat(r.get("resultado")).isEqualTo("SIN_VERIFICAR");
+              assertThat(r.get("motivo")).isEqualTo("El cruce no tiene enlace");
+            });
+  }
+
+  @Test
+  void detalle_sinVerificar_verificacionNull() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    detalle(ot)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.verificacion").value(nullValue()))
+        .andExpect(jsonPath("$.motivoSinVerificacion").value(nullValue()));
+  }
+
+  // --- Verificación solo en las de monitoreo (#167) ---
+
+  @Test
+  void detalle_requiereVerificacionSoloLaDeMonitoreo() throws Exception {
+    detalle(guardarCerrada(Duration.ofHours(1)))
+        .andExpect(jsonPath("$.requiereVerificacion").value(true));
+    detalle(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO))
+        .andExpect(jsonPath("$.requiereVerificacion").value(false));
+    detalle(guardarPreventivaCerrada()).andExpect(jsonPath("$.requiereVerificacion").value(false));
+  }
+
+  @Test
+  void validar_reclamoSinMotivo_quedaValidadaSinSinVerificarEnLaBitacora() throws Exception {
+    assertValidaSinMotivo(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void validar_preventivaSinMotivo_quedaValidadaSinSinVerificarEnLaBitacora() throws Exception {
+    assertValidaSinMotivo(guardarPreventivaCerrada());
+  }
+
+  @Test
+  void verificar_reclamo_409VerificacionNoAplicaYNoCambia() throws Exception {
+    assertVerificarNoAplica(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void verificar_preventiva_409VerificacionNoAplicaYNoCambia() throws Exception {
+    assertVerificarNoAplica(guardarPreventivaCerrada());
+  }
+
+  private void assertValidaSinMotivo(OrdenTrabajo ot) throws Exception {
+    validar(jefatura, ot, "{\"aceptarSinFotos\": true}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("VALIDADA"))
+        .andExpect(jsonPath("$.motivoSinVerificacion").value(nullValue()));
+
+    assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
+  }
+
+  private void assertVerificarNoAplica(OrdenTrabajo ot) throws Exception {
+    for (String resultado : List.of("COMUNICA", "NO_COMUNICA")) {
+      verificar(operador, ot, resultado, null)
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.type").value("/errores/verificacion-no-aplica"))
+          .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    OrdenTrabajo guardada = ordenTrabajoRepository.findById(ot.getId()).orElseThrow();
+    assertThat(guardada.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(guardada.getResultadoVerificacion()).isNull();
+    assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
   }
 
   // --- Permisos ---
@@ -344,9 +549,70 @@ class ValidacionOtControllerTest {
     OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
 
     for (UsuarioAutenticado quien : List.of(operador, tecnicoNorte)) {
-      validar(quien, ot, "{\"aceptarSinFotos\": true}").andExpect(status().isForbidden());
+      validar(quien, ot, SIN_FOTOS_NI_VERIFICACION).andExpect(status().isForbidden());
       observar(quien, ot, "No").andExpect(status().isForbidden());
       mvc.perform(get(POR_VALIDAR).with(user(quien))).andExpect(status().isForbidden());
+    }
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  @Test
+  void tecnico_403AlVerificar() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+
+    verificar(tecnicoNorte, ot, "COMUNICA", null).andExpect(status().isForbidden());
+    verificar(tecnicoNorte, ot, "NO_COMUNICA", null).andExpect(status().isForbidden());
+
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
+  }
+
+  /** Como en CP-CU5-06: el rol se controla antes que el cuerpo (#167). */
+  @Test
+  void otroRolConCuerpoInvalido_403AntesQue400() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+    String motivoLargo = "{\"motivoSinVerificacion\": \"%s\"}".formatted("x".repeat(501));
+
+    for (UsuarioAutenticado quien : List.of(operador, tecnicoNorte)) {
+      validar(quien, ot, motivoLargo)
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+      observar(quien, ot, "")
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+    }
+    mvc.perform(
+            post(ORDENES + "/" + ot.getId() + "/verificacion")
+                .with(user(tecnicoNorte))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  /** La regla del filtro (#167) no bloquea a quien tiene permiso: con cuerpo inválido, 400. */
+  @Test
+  void conPermisoYCuerpoInvalido_400() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+    String motivoLargo = "{\"motivoSinVerificacion\": \"%s\"}".formatted("x".repeat(501));
+
+    validar(jefatura, ot, motivoLargo)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/validacion"));
+    observar(jefatura, ot, "")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/validacion"));
+    for (UsuarioAutenticado quien : List.of(operador, jefatura)) {
+      mvc.perform(
+              post(ORDENES + "/" + ot.getId() + "/verificacion")
+                  .with(user(quien))
+                  .with(csrf())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.type").value("/errores/validacion"));
     }
     assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
   }
@@ -372,6 +638,22 @@ class ValidacionOtControllerTest {
             .content("{\"motivo\": \"%s\"}".formatted(motivo)));
   }
 
+  /** {@code comentario} null no se manda. */
+  private ResultActions verificar(
+      UsuarioAutenticado quien, OrdenTrabajo ot, String resultado, String comentario)
+      throws Exception {
+    String cuerpo =
+        comentario == null
+            ? "{\"resultado\": \"%s\"}".formatted(resultado)
+            : "{\"resultado\": \"%s\", \"comentario\": \"%s\"}".formatted(resultado, comentario);
+    return mvc.perform(
+        post(ORDENES + "/" + ot.getId() + "/verificacion")
+            .with(user(quien))
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(cuerpo));
+  }
+
   private ResultActions detalle(OrdenTrabajo ot) throws Exception {
     return mvc.perform(get(ORDENES + "/" + ot.getId()).with(user(jefatura)));
   }
@@ -380,11 +662,16 @@ class ValidacionOtControllerTest {
     return ordenTrabajoRepository.findById(ot.getId()).orElseThrow().getEstado();
   }
 
-  /** Registros de la OT con esa acción: quién, el estado nuevo y el motivo (como texto). */
+  /**
+   * Registros de la OT con esa acción: quién, el estado nuevo, el motivo y el resultado y el
+   * comentario de la verificación (como texto).
+   */
   private List<Map<String, Object>> bitacora(OrdenTrabajo ot, String accion) {
     return jdbc.queryForList(
         "SELECT id_usuario, valor_nuevo ->> 'estado' AS estado_nuevo,"
-            + " valor_nuevo ->> 'motivo' AS motivo FROM registro_auditoria"
+            + " valor_nuevo ->> 'motivo' AS motivo,"
+            + " valor_nuevo ->> 'resultado' AS resultado,"
+            + " valor_nuevo ->> 'comentario' AS comentario FROM registro_auditoria"
             + " WHERE entidad = 'ORDEN_TRABAJO' AND id_entidad = ? AND accion = ?",
         ot.getId(),
         accion);
@@ -407,18 +694,35 @@ class ValidacionOtControllerTest {
   /** Cerrada técnicamente hace {@code haceCuanto}, dentro del plazo MEDIA de MTOP. */
   private OrdenTrabajo guardarCerrada(Duration haceCuanto) {
     Instant cerrada = Instant.now().minus(haceCuanto).truncatedTo(ChronoUnit.MICROS);
-    return guardarOt(cerrada.minus(Duration.ofHours(1)), cerrada);
+    return guardarOt(OrigenIncidente.MONITOREO, cerrada.minus(Duration.ofHours(1)), cerrada);
+  }
+
+  /** De un incidente con ese origen, cerrada técnicamente hace una hora. */
+  private OrdenTrabajo guardarCerrada(OrigenIncidente origen) {
+    Instant cerrada = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
+    return guardarOt(origen, cerrada.minus(Duration.ofHours(1)), cerrada);
+  }
+
+  /** Preventiva (sin incidente) asignada a Norte, iniciada y cerrada técnicamente. */
+  private OrdenTrabajo guardarPreventivaCerrada() {
+    Instant desde = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
+    OrdenTrabajo nueva =
+        OrdenTrabajo.preventiva(idInstalacion, "Limpieza del gabinete", LocalDate.now(), desde);
+    nueva.asignar(norte.getId(), LocalDate.now(), desde);
+    nueva.iniciar(desde.plusSeconds(60));
+    nueva.cerrarTecnicamente(CIERRE, UUID.randomUUID(), desde.plus(Duration.ofHours(1)));
+    return ordenTrabajoRepository.save(nueva);
   }
 
   private OrdenTrabajo guardarEnProceso() {
-    return guardarOt(Instant.now().minus(Duration.ofHours(1)), null);
+    return guardarOt(OrigenIncidente.MONITOREO, Instant.now().minus(Duration.ofHours(1)), null);
   }
 
   /**
-   * OT correctiva MEDIA de MTOP generada en {@code generada}, asignada a Norte e iniciada; cerrada
-   * en {@code cerrada} si no es null.
+   * OT correctiva MEDIA de MTOP de un incidente con ese origen, generada en {@code generada},
+   * asignada a Norte e iniciada; cerrada en {@code cerrada} si no es null.
    */
-  private OrdenTrabajo guardarOt(Instant generada, Instant cerrada) {
+  private OrdenTrabajo guardarOt(OrigenIncidente origen, Instant generada, Instant cerrada) {
     Instant desde = generada.truncatedTo(ChronoUnit.MICROS);
     Long idCategoria =
         jdbc.queryForObject(
@@ -428,7 +732,7 @@ class ValidacionOtControllerTest {
         incidenteRepository.save(
             Incidente.registrar(
                 idInstalacion,
-                OrigenIncidente.MONITOREO,
+                origen,
                 idCategoria,
                 Prioridad.MEDIA,
                 "Lámpara roja quemada",

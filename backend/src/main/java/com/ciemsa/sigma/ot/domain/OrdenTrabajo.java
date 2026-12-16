@@ -48,6 +48,14 @@ public class OrdenTrabajo extends BaseEntity {
   /** Largo máximo del motivo de una observación (motivo_observacion). */
   public static final int LARGO_MAXIMO_OBSERVACION = 500;
 
+  /** Deja lugar para el prefijo de motivoNoComunica dentro de los 500 de la observación. */
+  public static final int LARGO_MAXIMO_COMENTARIO_VERIFICACION = 450;
+
+  private static final String PREFIJO_NO_COMUNICA = "Verificación remota: no comunica.";
+
+  /** Largo máximo de la descripción del trabajo de una preventiva (descripcion). */
+  public static final int LARGO_MAXIMO_DESCRIPCION = 2000;
+
   /** Las fotos que el cierre tiene que tener para validarlo sin advertencia (CU-5 3a). */
   private static final Set<MomentoFoto> MOMENTOS_OBLIGATORIOS =
       EnumSet.of(MomentoFoto.ANTES, MomentoFoto.DESPUES);
@@ -91,6 +99,16 @@ public class OrdenTrabajo extends BaseEntity {
   /** Null = «SLA sin definir» (no hay regla) o preventiva. */
   private Instant fechaLimite;
 
+  /** Solo en las preventivas: qué hay que hacer. Las correctivas la toman del incidente. */
+  @Column(length = LARGO_MAXIMO_DESCRIPCION)
+  private String descripcion;
+
+  /**
+   * Solo en las preventivas: cuándo se planea hacerla (HU-06). A diferencia de {@code
+   * fechaEjecucion}, no se borra al liberar: es la referencia para ordenar y planificar.
+   */
+  private LocalDate fechaPrevista;
+
   /** Estado al que vuelve al reanudar; solo en EN_PAUSA. */
   @Enumerated(EnumType.STRING)
   @Column(length = 20)
@@ -131,6 +149,20 @@ public class OrdenTrabajo extends BaseEntity {
   /** La aprobación de la Jefatura (HU-09): la fecha del historial de la instalación (CU-8). */
   private Instant validadaEn;
 
+  /** La verificación remota del último cierre (CU-5 3b); null si no se verificó. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "resultado_verificacion", length = 20)
+  private ResultadoVerificacion resultadoVerificacion;
+
+  @Column(name = "comentario_verificacion", length = 500)
+  private String comentarioVerificacion;
+
+  private Instant verificadaEn;
+
+  /** Por qué se validó sin una verificación «comunica» (CU-5 3b). */
+  @Column(name = "motivo_sin_verificacion", length = LARGO_MAXIMO_OBSERVACION)
+  private String motivoSinVerificacion;
+
   /** Historial de pausas; a lo sumo una abierta (uq_pausa_ot_abierta). */
   @OneToMany(mappedBy = "ordenTrabajo", cascade = CascadeType.ALL, orphanRemoval = true)
   @OrderBy("inicio")
@@ -162,14 +194,26 @@ public class OrdenTrabajo extends BaseEntity {
     return ot;
   }
 
-  /** OT preventiva: sin incidente ni SLA. */
+  /**
+   * OT preventiva (HU-06, CU-6): sin incidente ni SLA, con la descripción del trabajo y la fecha
+   * prevista. Nace PENDIENTE y sin cuadrilla; la asignación es aparte (CU-2).
+   */
   public static OrdenTrabajo preventiva(
-      Long idInstalacion, LocalDate fechaEjecucion, Instant ahora) {
+      Long idInstalacion, String descripcion, LocalDate fechaPrevista, Instant ahora) {
+    if (descripcion == null || descripcion.isBlank()) {
+      throw new ReglaNegocioException("La descripción del trabajo es obligatoria.");
+    }
+    String limpia = descripcion.strip();
+    if (limpia.length() > LARGO_MAXIMO_DESCRIPCION) {
+      throw new ReglaNegocioException(
+          "La descripción admite hasta " + LARGO_MAXIMO_DESCRIPCION + " caracteres.");
+    }
     OrdenTrabajo ot = new OrdenTrabajo();
     ot.tipo = TipoOT.PREVENTIVA;
     ot.estado = EstadoOT.PENDIENTE;
     ot.idInstalacion = Objects.requireNonNull(idInstalacion);
-    ot.fechaEjecucion = fechaEjecucion;
+    ot.descripcion = limpia;
+    ot.fechaPrevista = Objects.requireNonNull(fechaPrevista, "Falta la fecha prevista.");
     ot.pendientes.add(new CambioPendiente(null, EstadoOT.PENDIENTE, Objects.requireNonNull(ahora)));
     return ot;
   }
@@ -179,10 +223,18 @@ public class OrdenTrabajo extends BaseEntity {
    * un tercero no vence, porque el SLA se reinicia al reanudar.
    */
   public boolean estaVencida(Instant ahora) {
-    if (pausaAbierta().map(p -> p.getMotivo().reiniciaSla()).orElse(false)) {
-      return false;
-    }
-    return fechaLimite != null && estado.estaAbierta() && ahora.isAfter(fechaLimite);
+    MotivoPausa motivo = pausaAbierta().map(PausaOT::getMotivo).orElse(null);
+    return estado.estaAbierta() && vencida(motivo, fechaLimite, ahora);
+  }
+
+  /**
+   * La regla de {@link #estaVencida} con los datos sueltos, para las consultas que no cargan la
+   * entidad y ya leen solo OTs abiertas (tablero, «Mis OTs», planificación). {@code motivoPausa} es
+   * el de la pausa abierta, o null si no está en pausa.
+   */
+  public static boolean vencida(MotivoPausa motivoPausa, Instant fechaLimite, Instant ahora) {
+    boolean reiniciaSla = motivoPausa != null && motivoPausa.reiniciaSla();
+    return !reiniciaSla && fechaLimite != null && ahora.isAfter(fechaLimite);
   }
 
   /** La pausa en curso, si está EN_PAUSA. */
@@ -302,15 +354,50 @@ public class OrdenTrabajo extends BaseEntity {
     return cerradaEn == null ? null : new CierreTecnico(diagnostico, solucion, observacionesCierre);
   }
 
-  /** Solo desde Cerrada técnica (HU-09, CU-5). */
-  public void validar(Instant ahora) {
-    estado.validar(this, ahora);
+  /**
+   * Solo desde Cerrada técnica (HU-09, CU-5). Si {@link #requiereVerificacion()} y no hay una
+   * verificación «comunica», exige el motivo (3b); si no, el motivo se ignora.
+   */
+  public void validar(String motivoSinVerificacion, Instant ahora) {
+    estado.validar(this, motivoSinVerificacion, ahora);
+    if (this.motivoSinVerificacion != null) {
+      pendientes.add(new SinVerificacionPendiente(this.motivoSinVerificacion, ahora));
+    }
   }
 
   /** Vuelve a Asignada, a la misma cuadrilla, con el motivo (HU-09, CU-5 4a). */
   public void observar(String motivo, Instant ahora) {
     estado.observar(this, motivo, ahora);
     pendientes.add(new ObservacionPendiente(motivoObservacion, ahora));
+  }
+
+  /**
+   * Solo desde Cerrada técnica (CU-5 3b) y si {@link #requiereVerificacion()}; si no, 409
+   * /errores/verificacion-no-aplica. «No comunica» la devuelve a la misma cuadrilla.
+   */
+  public void verificar(ResultadoVerificacion resultado, String comentario, Instant ahora) {
+    if (!requiereVerificacion()) {
+      throw new VerificacionNoAplicaException();
+    }
+    estado.verificar(this, resultado, comentario, ahora);
+    pendientes.add(new VerificacionPendiente(resultado, comentarioVerificacion, ahora));
+  }
+
+  /**
+   * Si lleva verificación remota (CU-5 3b, #167): solo las OTs de incidentes detectados por
+   * monitoreo, porque los problemas de comunicación los ve el Operador desde el centro de
+   * monitoreo. Las de reclamos de un organismo y las preventivas (sin incidente) no la llevan.
+   */
+  public boolean requiereVerificacion() {
+    return requiereVerificacion(incidente == null ? null : incidente.getOrigen());
+  }
+
+  /**
+   * La misma regla a partir del origen del incidente (null si es preventiva), para el detalle, que
+   * ya lo trae de su consulta y no carga el incidente.
+   */
+  public static boolean requiereVerificacion(OrigenIncidente origenIncidente) {
+    return origenIncidente == OrigenIncidente.MONITOREO;
   }
 
   /**
@@ -358,10 +445,11 @@ public class OrdenTrabajo extends BaseEntity {
   /**
    * Devuelve los eventos de dominio pendientes ({@link OrdenGenerada}, {@link EstadoOrdenCambiado},
    * {@link OrdenAsignada}, {@link OrdenPausada}, {@link OrdenReanudada}, {@link OrdenLiberada},
-   * {@link OrdenObservada}, {@link OrdenAnulada}) en el orden en que ocurrieron y los descarta. Se
-   * llama después de guardar, porque los eventos llevan el id de la OT. {@code idUsuario} es quien
-   * hizo la acción: lo pasa el servicio, que conoce al usuario actual, y queda en los eventos que
-   * no lo traen de la operación (para la bitácora).
+   * {@link OrdenObservada}, {@link OrdenVerificada}, {@link OrdenValidadaSinVerificacion}, {@link
+   * OrdenAnulada}) en el orden en que ocurrieron y los descarta. Se llama después de guardar,
+   * porque los eventos llevan el id de la OT. {@code idUsuario} es quien hizo la acción: lo pasa el
+   * servicio, que conoce al usuario actual, y queda en los eventos que no lo traen de la operación
+   * (para la bitácora).
    */
   public List<Object> extraerEventos(Long idUsuario) {
     if (id == null) {
@@ -376,7 +464,7 @@ public class OrdenTrabajo extends BaseEntity {
     return switch (pendiente) {
       case CambioPendiente c when c.anterior() == null ->
           new OrdenGenerada(
-              id, incidente == null ? null : incidente.getId(), idUsuario, c.ocurridoEn());
+              id, tipo, incidente == null ? null : incidente.getId(), idUsuario, c.ocurridoEn());
       case CambioPendiente c ->
           new EstadoOrdenCambiado(id, c.anterior(), c.nuevo(), idUsuario, c.ocurridoEn());
       case AsignacionPendiente a ->
@@ -395,6 +483,10 @@ public class OrdenTrabajo extends BaseEntity {
       case LiberacionPendiente l ->
           new OrdenLiberada(id, l.idCuadrilla(), idUsuario, l.ocurridoEn());
       case ObservacionPendiente o -> new OrdenObservada(id, o.motivo(), idUsuario, o.ocurridoEn());
+      case VerificacionPendiente v ->
+          new OrdenVerificada(id, v.resultado(), v.comentario(), idUsuario, v.ocurridoEn());
+      case SinVerificacionPendiente s ->
+          new OrdenValidadaSinVerificacion(id, s.motivo(), idUsuario, s.ocurridoEn());
       case AnulacionPendiente a -> new OrdenAnulada(id, a.motivo(), a.idUsuario(), a.ocurridoEn());
     };
   }
@@ -459,9 +551,23 @@ public class OrdenTrabajo extends BaseEntity {
     this.solucion = cierre.solucion();
     this.observacionesCierre = cierre.observaciones();
     this.cerradaEn = Objects.requireNonNull(ahora);
+    // La verificación era del cierre anterior (CU-5 3b).
+    this.resultadoVerificacion = null;
+    this.comentarioVerificacion = null;
+    this.verificadaEn = null;
   }
 
-  void registrarValidacion(Instant ahora) {
+  void registrarValidacion(String motivoSinVerificacion, Instant ahora) {
+    if (!requiereVerificacion() || resultadoVerificacion == ResultadoVerificacion.COMUNICA) {
+      this.motivoSinVerificacion = null;
+    } else if (motivoSinVerificacion == null || motivoSinVerificacion.isBlank()) {
+      throw new VerificacionFaltanteException();
+    } else if (motivoSinVerificacion.strip().length() > LARGO_MAXIMO_OBSERVACION) {
+      throw new ReglaNegocioException(
+          "El motivo admite hasta " + LARGO_MAXIMO_OBSERVACION + " caracteres.");
+    } else {
+      this.motivoSinVerificacion = motivoSinVerificacion.strip();
+    }
     this.validadaEn = Objects.requireNonNull(ahora);
   }
 
@@ -477,6 +583,26 @@ public class OrdenTrabajo extends BaseEntity {
     }
     this.motivoObservacion = limpio;
     this.observadaEn = Objects.requireNonNull(ahora);
+  }
+
+  /** Valida el comentario antes de cambiar el estado. */
+  void registrarVerificacion(ResultadoVerificacion resultado, String comentario, Instant ahora) {
+    Objects.requireNonNull(resultado, "Falta el resultado de la verificación.");
+    String limpio = comentario == null || comentario.isBlank() ? null : comentario.strip();
+    if (limpio != null && limpio.length() > LARGO_MAXIMO_COMENTARIO_VERIFICACION) {
+      throw new ReglaNegocioException(
+          "El comentario admite hasta " + LARGO_MAXIMO_COMENTARIO_VERIFICACION + " caracteres.");
+    }
+    this.resultadoVerificacion = resultado;
+    this.comentarioVerificacion = limpio;
+    this.verificadaEn = Objects.requireNonNull(ahora);
+  }
+
+  /** El motivo que ve la cuadrilla cuando el cruce no comunica. */
+  String motivoNoComunica() {
+    return comentarioVerificacion == null
+        ? PREFIJO_NO_COMUNICA
+        : PREFIJO_NO_COMUNICA + " " + comentarioVerificacion;
   }
 
   void registrarAnulacion(String motivo, Instant ahora) {
@@ -504,7 +630,9 @@ public class OrdenTrabajo extends BaseEntity {
           ReanudacionPendiente,
           AnulacionPendiente,
           LiberacionPendiente,
-          ObservacionPendiente {}
+          ObservacionPendiente,
+          VerificacionPendiente,
+          SinVerificacionPendiente {}
 
   /** Cambio de estado; anterior null = la OT recién generada. */
   private record CambioPendiente(EstadoOT anterior, EstadoOT nuevo, Instant ocurridoEn)
@@ -535,4 +663,11 @@ public class OrdenTrabajo extends BaseEntity {
 
   /** {@code motivo} ya viene sin espacios de más. */
   private record ObservacionPendiente(String motivo, Instant ocurridoEn) implements Pendiente {}
+
+  /** {@code comentario} ya viene sin espacios de más; puede ser null. */
+  private record VerificacionPendiente(
+      ResultadoVerificacion resultado, String comentario, Instant ocurridoEn)
+      implements Pendiente {}
+
+  private record SinVerificacionPendiente(String motivo, Instant ocurridoEn) implements Pendiente {}
 }

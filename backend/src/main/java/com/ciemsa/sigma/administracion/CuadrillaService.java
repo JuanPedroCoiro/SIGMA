@@ -8,6 +8,7 @@ import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaActivad
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaCreada;
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaDesactivada;
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaModificada;
+import com.ciemsa.sigma.ot.application.OrdenTrabajoConsultaService;
 import com.ciemsa.sigma.shared.domain.ConflictoException;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.seguridad.Rol;
@@ -30,6 +31,7 @@ public class CuadrillaService {
 
   private final CuadrillaRepository cuadrillaRepository;
   private final UsuarioRepository usuarioRepository;
+  private final OrdenTrabajoConsultaService ordenTrabajoConsultaService;
   private final UsuarioActual usuarioActual;
   private final Clock clock;
   private final ApplicationEventPublisher eventos;
@@ -74,11 +76,12 @@ public class CuadrillaService {
     return CuadrillaResponse.de(cuadrilla, contarTecnicosActivos(id));
   }
 
-  /** Baja lógica; la entidad la rechaza si quedan técnicos activos en la cuadrilla. */
+  /** Baja lógica; la entidad la rechaza si quedan técnicos activos u OTs abiertas (#161). */
   public void desactivar(Long id) {
     Cuadrilla cuadrilla = buscar(id);
     boolean estabaActiva = cuadrilla.isActiva();
-    cuadrilla.desactivar(contarTecnicosActivos(id));
+    cuadrilla.desactivar(
+        contarTecnicosActivos(id), ordenTrabajoConsultaService.contarAbiertasDeCuadrilla(id));
     if (estabaActiva) { // si ya estaba inactiva no cambió nada: no va a la bitácora
       eventos.publishEvent(new CuadrillaDesactivada(id, usuarioActual.id(), ahora()));
     }

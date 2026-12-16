@@ -9,8 +9,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * El detalle de la OT (#127): Técnico (solo las de su cuadrilla y las terminadas, lo verifica el
- * servicio), Operador y Jefatura. Cada acción sobre /ordenes va en su propio controller.
+ * El detalle de la OT (#127): Técnico (cualquiera, en solo lectura, #112), Operador y Jefatura; qué
+ * OTs puede ver lo decide el servicio. Cada acción sobre /ordenes va en su propio controller.
  */
 @RestController
 @RequestMapping("/api/v1/ordenes")

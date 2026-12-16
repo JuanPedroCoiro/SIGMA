@@ -6,11 +6,20 @@ import {
   type MotivoPausa,
   type OrdenTrabajoDetalle,
   type PausaOT,
+  type ResultadoVerificacion,
   type TramoOT,
 } from '../../features/ot/types'
 import { TIPOS_PROBLEMA, type ErrorCampo } from '../../shared/api/problemDetail'
 import { MAXIMO_FOTOS_CIERRE } from '../../features/ot/fotosCierre'
-import { MOMENTOS_FOTO, type DatosCierre, type MomentoFoto } from '../../features/ot/types'
+import {
+  LARGO_MAXIMO_DESCRIPCION_OT,
+  MAXIMO_INSTALACIONES_PREVENTIVA,
+  LARGO_MAXIMO_COMENTARIO_VERIFICACION,
+  LARGO_MAXIMO_OBSERVACION,
+  MOMENTOS_FOTO,
+  type DatosCierre,
+  type MomentoFoto,
+} from '../../features/ot/types'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import {
   base,
@@ -29,7 +38,7 @@ import {
 } from '../problemas'
 import { archivosDe, camposDeTexto, detectarTipo, partesDelMultipart } from './fotos'
 
-// Detalle (con instalación, cuadrilla e incidente, #57), pausar y reanudar una OT (#39). Técnico (solo su cuadrilla), Operador y Jefatura.
+// Detalle (con instalación, cuadrilla e incidente, #57; cualquier OT, #112), pausar y reanudar una OT (#39). Técnico (opera solo su cuadrilla), Operador y Jefatura.
 // Asignar y carga por cuadrilla (#41), solo la Jefatura.
 // Iniciar y cierre técnico con fotos (HU-07, HU-08), solo el técnico de la cuadrilla de la OT.
 
@@ -43,6 +52,14 @@ const EN_MANOS_DE_LA_CUADRILLA = ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 type DatosPausa = { motivo?: MotivoPausa; detalle?: string | null }
 
 type DatosAsignacion = { idsOrdenTrabajo?: number[]; idCuadrilla?: number; fechaEjecucion?: string }
+
+type DatosPreventivas = {
+  idsInstalacion?: number[]
+  descripcion?: string
+  fechaPrevista?: string
+  idCuadrilla?: number | null
+  fechaEjecucion?: string | null
+}
 
 function minutos(desde: string, hasta: number) {
   return Math.floor((hasta - new Date(desde).getTime()) / MINUTO)
@@ -113,6 +130,14 @@ export function estaVencida(orden: OrdenSimulada, ahora: number = Date.now()) {
   )
 }
 
+/**
+ * Como OrdenTrabajo.requiereVerificacion (#167): solo las OTs de incidentes detectados por
+ * monitoreo llevan la verificación remota.
+ */
+function requiereVerificacion(orden: OrdenSimulada) {
+  return incidenteDe(orden)?.origen === 'MONITOREO'
+}
+
 /** La OT como la devuelve OrdenTrabajoDetalle, con lo que se calcula al consultarla (#57). */
 function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
   const ahora = Date.now()
@@ -139,6 +164,8 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     },
     cuadrilla: cuadrilla ? { id: cuadrilla.id, nombre: cuadrilla.nombre } : null,
     incidente: incidenteDe(orden),
+    descripcion: orden.descripcion ?? null,
+    fechaPrevista: orden.fechaPrevista ?? null,
     fechaEjecucion: orden.fechaEjecucion,
     inicioSla: orden.inicioSla,
     fechaLimite: orden.fechaLimite,
@@ -158,9 +185,13 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     },
     cerradaEnPlazo: cumplePlazo(orden),
     observacion: orden.observacion ?? null,
+    requiereVerificacion: requiereVerificacion(orden),
+    verificacion: orden.verificacion ?? null,
+    motivoSinVerificacion: orden.motivoSinVerificacion ?? null,
     validadaEn: orden.validadaEn ?? null,
     fotosFaltantes: orden.estado === 'CERRADA_TECNICA' ? fotosFaltantes(orden) : [],
     tramos: tramosDe(orden),
+    puedeOperar: puedeOperarOrden(usuarioEnSesion(), orden),
   }
 }
 
@@ -208,16 +239,24 @@ const NOMBRE_MOMENTO: Record<MomentoFoto, string> = {
 }
 
 /**
- * Como AccesoOt: Operador y Jefatura ven y operan cualquier OT. Un técnico opera solo las de su
- * cuadrilla; para ver, además, cualquier OT terminada (historial del cruce, HU-10).
+ * Como AccesoOt.puedeVer: Técnico, Operador y Jefatura ven cualquier OT (#112), así que no depende
+ * de la OT; el técnico, en solo lectura. Los demás roles (el encargado de stock) no ven ninguna,
+ * como el @PreAuthorize del backend.
  */
-export function puedeVerOrden(usuario: UsuarioSimulado, orden: OrdenSimulada) {
-  return (
-    usuario.rol !== 'TECNICO' || CERRADAS.includes(orden.estado) || esDeSuCuadrilla(usuario, orden)
-  )
+export function puedeVerOrden(usuario: UsuarioSimulado) {
+  return ROLES.includes(usuario.rol)
 }
 
-function esDeSuCuadrilla(usuario: UsuarioSimulado, orden: OrdenSimulada) {
+/**
+ * Como AccesoOt.puedeOperar (la regla de buscarParaModificar): Operador y Jefatura, cualquiera; un
+ * técnico, solo las asignadas a su cuadrilla. No mira el estado. Sin sesión, false.
+ */
+export function puedeOperarOrden(
+  usuario: UsuarioSimulado | null | undefined,
+  orden: OrdenSimulada,
+) {
+  if (!usuario) return false
+  if (usuario.rol !== 'TECNICO') return true
   return orden.idCuadrilla !== null && orden.idCuadrilla === usuario.idCuadrilla
 }
 
@@ -235,10 +274,7 @@ function buscarAccesible(id: string | readonly string[] | undefined, para: 'ver'
       rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
     }
   }
-  const permitido =
-    para === 'ver'
-      ? puedeVerOrden(usuario, orden)
-      : usuario.rol !== 'TECNICO' || esDeSuCuadrilla(usuario, orden)
+  const permitido = para === 'ver' ? puedeVerOrden(usuario) : puedeOperarOrden(usuario, orden)
   if (!permitido) return { rechazo: sinPermiso() }
   return { orden, usuario }
 }
@@ -273,7 +309,7 @@ function accesoDelTecnico(id: string | readonly string[] | undefined) {
       rechazo: problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.'),
     }
   }
-  if (!usuario || orden.idCuadrilla !== usuario.idCuadrilla) return { rechazo: sinPermiso() }
+  if (!puedeOperarOrden(usuario, orden)) return { rechazo: sinPermiso() }
   return { orden }
 }
 
@@ -398,6 +434,111 @@ export const handlersOrdenes = [
     }
     guardarBase()
     return HttpResponse.json(ordenes.map(respuesta))
+  }),
+
+  // Como PreventivaOtService (HU-06): una OT Pendiente por instalación, sin incidente ni SLA.
+  // Todo o nada: primero se valida todo y recién después se crean.
+  http.post('/api/v1/ordenes/preventivas', async ({ request }) => {
+    const rechazo = exigirJefatura()
+    if (rechazo) return rechazo
+    const datos = (await request.json()) as DatosPreventivas
+    const descripcion = datos.descripcion?.trim() ?? ''
+
+    const errores: ErrorCampo[] = []
+    if (!datos.idsInstalacion?.length) {
+      errores.push({ campo: 'idsInstalacion', mensaje: 'Elegí al menos una instalación.' })
+    } else if (datos.idsInstalacion.length > MAXIMO_INSTALACIONES_PREVENTIVA) {
+      errores.push({
+        campo: 'idsInstalacion',
+        mensaje: 'Se pueden programar hasta 100 instalaciones por vez.',
+      })
+    }
+    if (!descripcion) {
+      errores.push({ campo: 'descripcion', mensaje: 'Describí el trabajo.' })
+    } else if (descripcion.length > LARGO_MAXIMO_DESCRIPCION_OT) {
+      errores.push({
+        campo: 'descripcion',
+        mensaje: 'La descripción admite hasta 2000 caracteres.',
+      })
+    }
+    if (!datos.fechaPrevista) {
+      errores.push({ campo: 'fechaPrevista', mensaje: 'Elegí la fecha prevista.' })
+    }
+    if (errores.length > 0 || !datos.idsInstalacion || !datos.fechaPrevista) {
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
+    }
+
+    // Las fechas «AAAA-MM-DD» se comparan bien como texto.
+    const hoy = hoyEnMontevideo()
+    if (datos.fechaPrevista < hoy) {
+      return reglaNegocio('La fecha prevista no puede ser anterior a hoy.')
+    }
+    const { idCuadrilla, fechaEjecucion } = datos
+    const conAsignacion = idCuadrilla != null || fechaEjecucion != null
+    if (conAsignacion && (idCuadrilla == null || fechaEjecucion == null)) {
+      return reglaNegocio('Para asignar al crear, elegí la cuadrilla y la fecha de ejecución.')
+    }
+
+    const ids = [...new Set(datos.idsInstalacion)]
+    const invalidas = ids.filter(
+      (id) => !base.instalaciones.some((i) => i.id === id && i.activa !== false),
+    )
+    if (invalidas.length > 0) {
+      return problema(
+        400,
+        TIPOS_PROBLEMA.instalacionInvalida,
+        'Regla de negocio no cumplida',
+        `Las instalaciones [${invalidas.join(', ')}] no existen o están inactivas.`,
+        { idsInstalacion: invalidas },
+      )
+    }
+
+    let cuadrilla: (typeof base.cuadrillas)[number] | undefined
+    if (conAsignacion) {
+      cuadrilla = base.cuadrillas.find((c) => c.id === idCuadrilla && c.activa)
+      if (!cuadrilla) {
+        return reglaNegocio(`La cuadrilla ${idCuadrilla} no existe o está inactiva.`)
+      }
+      if (fechaEjecucion! < hoy) {
+        return problema(
+          400,
+          TIPOS_PROBLEMA.fechaAnterior,
+          'Regla de negocio no cumplida',
+          'La fecha de ejecución no puede ser anterior a hoy.',
+        )
+      }
+    }
+
+    const ahora = new Date().toISOString()
+    const creadas = ids.map((idInstalacion) => {
+      const id = Math.max(0, ...base.ordenes.map((o) => o.id)) + 1
+      const orden: OrdenSimulada = {
+        id,
+        numero: `OT-${String(id).padStart(4, '0')}`,
+        estado: cuadrilla ? 'ASIGNADA' : 'PENDIENTE',
+        idCuadrilla: cuadrilla?.id ?? null,
+        fechaEjecucion: cuadrilla ? fechaEjecucion! : null,
+        inicioSla: null,
+        fechaLimite: null,
+        creadaEn: ahora,
+        estadoAnteriorPausa: null,
+        pausas: [],
+        prioridad: null,
+        idInstalacion,
+        idIncidente: null,
+        iniciadaEn: null,
+        cierre: null,
+        descripcion,
+        fechaPrevista: datos.fechaPrevista,
+      }
+      if (cuadrilla) abrirTramo(orden, cuadrilla.id, ahora)
+      base.ordenes.push(orden)
+      return orden
+    })
+    guardarBase()
+    return HttpResponse.json(creadas.map(respuesta), { status: 201 })
   }),
 
   http.get('/api/v1/ordenes/:id', ({ params }) => {
@@ -574,18 +715,30 @@ export const handlersOrdenes = [
       observaciones: datos.observaciones?.trim() || null,
       cerradaEn: ahora,
     }
+    // La verificación era del cierre anterior (CU-5 3b).
+    orden.verificacion = null
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),
 
   // HU-09 (CU-5): Cerrada técnica → Validada. 3a: sin la foto Antes o Después, 409 salvo que se
-  // confirme con aceptarSinFotos.
+  // confirme con aceptarSinFotos. 3b: si la OT la lleva (#167) y no hay una verificación
+  // «comunica», 409 salvo que venga motivoSinVerificacion (si no hace falta, se ignora).
   http.post('/api/v1/ordenes/:id/validar', async ({ params, request }) => {
     const { rechazo, orden } = ordenDeLaJefatura(params.id)
     if (rechazo) return rechazo
     const texto = await request.text()
-    const { aceptarSinFotos = false } = (texto ? JSON.parse(texto) : {}) as {
+    const { aceptarSinFotos = false, motivoSinVerificacion } = (texto ? JSON.parse(texto) : {}) as {
       aceptarSinFotos?: boolean
+      motivoSinVerificacion?: string
+    }
+    if ((motivoSinVerificacion?.length ?? 0) > LARGO_MAXIMO_OBSERVACION) {
+      const errores: ErrorCampo[] = [
+        { campo: 'motivoSinVerificacion', mensaje: 'El motivo admite hasta 500 caracteres.' },
+      ]
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
     }
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('validar', orden)
     const faltantes = fotosFaltantes(orden)
@@ -599,8 +752,18 @@ export const handlersOrdenes = [
         { momentosFaltantes: faltantes },
       )
     }
+    const sinVerificar = requiereVerificacion(orden) && orden.verificacion?.resultado !== 'COMUNICA'
+    if (sinVerificar && !motivoSinVerificacion?.trim()) {
+      return problema(
+        409,
+        TIPOS_PROBLEMA.verificacionFaltante,
+        'Conflicto con el estado actual',
+        'El Operador no verificó que el cruce comunique. Indicá el motivo para validarla igual.',
+      )
+    }
     orden.estado = 'VALIDADA'
     orden.validadaEn = new Date().toISOString()
+    orden.motivoSinVerificacion = sinVerificar ? motivoSinVerificacion!.trim() : null
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),
@@ -622,6 +785,57 @@ export const handlersOrdenes = [
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('observar', orden)
     orden.estado = 'ASIGNADA'
     orden.observacion = { motivo: motivo.trim(), observadaEn: new Date().toISOString() }
+    guardarBase()
+    return HttpResponse.json(respuesta(orden))
+  }),
+
+  // HU-09 (CU-5 3b), como VerificacionOtController: Operador o Jefatura, solo en las OTs de
+  // monitoreo (si no, 409, #167) y desde Cerrada técnica. «No comunica» vuelve a Asignada, a la
+  // misma cuadrilla, con el motivo como observación.
+  http.post('/api/v1/ordenes/:id/verificacion', async ({ params, request }) => {
+    const usuario = usuarioEnSesion()
+    if (!usuario) return sinSesion()
+    if (usuario.rol !== 'OPERADOR' && usuario.rol !== 'JEFATURA') return sinPermiso()
+    const { resultado, comentario } = (await request.json()) as {
+      resultado?: ResultadoVerificacion
+      comentario?: string
+    }
+    const errores: ErrorCampo[] = []
+    if (resultado !== 'COMUNICA' && resultado !== 'NO_COMUNICA') {
+      errores.push({ campo: 'resultado', mensaje: 'Indicá si el cruce comunica.' })
+    }
+    if ((comentario?.length ?? 0) > LARGO_MAXIMO_COMENTARIO_VERIFICACION) {
+      errores.push({ campo: 'comentario', mensaje: 'El comentario admite hasta 450 caracteres.' })
+    }
+    if (errores.length > 0) {
+      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+        errores,
+      })
+    }
+    const orden = base.ordenes.find((o) => o.id === Number(params.id))
+    if (!orden) {
+      return problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.')
+    }
+    if (!requiereVerificacion(orden)) {
+      return problema(
+        409,
+        'verificacion-no-aplica',
+        'Conflicto con el estado actual',
+        'Esta OT no lleva verificación remota: solo las de incidentes detectados por monitoreo.',
+      )
+    }
+    if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('verificar', orden)
+    const ahora = new Date().toISOString()
+    const limpio = comentario?.trim() || null
+    orden.verificacion = { resultado: resultado!, comentario: limpio, verificadaEn: ahora }
+    if (resultado === 'NO_COMUNICA') {
+      const prefijo = 'Verificación remota: no comunica.'
+      orden.estado = 'ASIGNADA'
+      orden.observacion = {
+        motivo: limpio ? `${prefijo} ${limpio}` : prefijo,
+        observadaEn: ahora,
+      }
+    }
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),

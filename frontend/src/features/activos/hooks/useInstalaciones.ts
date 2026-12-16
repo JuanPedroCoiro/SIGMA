@@ -3,6 +3,7 @@ import {
   buscarInstalaciones,
   importarInstalaciones,
   listarInstalaciones,
+  listarEstadoMapa,
   listarHistorialInstalacion,
   listarInstalacionesMapa,
   obtenerFichaInstalacion,
@@ -42,6 +43,25 @@ export function useInstalacionesMapa() {
     queryKey: [CLAVE, 'mapa'],
     queryFn: listarInstalacionesMapa,
     staleTime: 5 * 60 * 1000,
+  })
+}
+
+/** Cada cuánto se vuelve a pedir el estado del mapa mientras la pantalla está abierta (HU-11). */
+export const REFRESCO_MAPA_MS = 60_000
+
+/**
+ * Estado de las instalaciones para la pantalla del mapa (HU-11, CU-20). Los colores cambian con el
+ * tiempo (un plazo vence aunque nadie toque nada): se vuelve a pedir cada minuto mientras la
+ * pestaña está a la vista, y siempre al volver a ella.
+ */
+export function useEstadoMapa() {
+  return useQuery({
+    queryKey: [CLAVE, 'estado-mapa'],
+    queryFn: listarEstadoMapa,
+    staleTime: 0,
+    refetchInterval: REFRESCO_MAPA_MS,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
   })
 }
 

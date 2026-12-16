@@ -6,7 +6,9 @@ import type { MomentoFoto } from './types'
 
 // Datos de la API simulada (src/mocks/datos.ts):
 // - OT-0004: cerrada técnicamente por Cuadrilla Norte hace 70 h, en INST-001, sin SLA y sin fotos
-//   del cierre. Es la única que espera validación.
+//   del cierre. Es de un incidente de monitoreo: lleva la verificación remota.
+// - OT-0007: cerrada técnicamente por Norte hace 28 h, en INST-006, sin fotos. Es de un reclamo: se
+//   valida sin la verificación remota (#167).
 // - OT-0001: asignada a Norte (no se puede validar).
 const ID_JEFATURA = 1
 const ID_TECNICO_NORTE = 2
@@ -30,6 +32,15 @@ function fotoDelCierre(momento: MomentoFoto, subidaEn = orden(4).cierre!.cerrada
   return foto
 }
 
+/** El Operador ya verificó que el cruce comunica (3b): validar no pide el motivo. */
+function verificadaComunica() {
+  orden(4).verificacion = {
+    resultado: 'COMUNICA',
+    comentario: null,
+    verificadaEn: orden(4).cierre!.cerradaEn,
+  }
+}
+
 async function abrirValidacion() {
   fireEvent.click(await screen.findByRole('button', { name: 'Validar' }))
   return screen.findByRole('dialog', { name: 'Validar OT-0004' })
@@ -42,8 +53,9 @@ describe('OTs por validar (HU-09, CU-5 paso 1)', () => {
 
     const tabla = await screen.findByRole('table', { name: 'OTs por validar' })
     const filas = within(tabla).getAllByRole('row').slice(1)
-    expect(filas).toHaveLength(1)
+    expect(filas).toHaveLength(2)
     expect(filas[0]).toHaveTextContent('OT-0004')
+    expect(filas[1]).toHaveTextContent('OT-0007')
     expect(filas[0]).toHaveTextContent('INST-001')
     expect(filas[0]).toHaveTextContent('Cuadrilla Norte')
     expect(filas[0]).toHaveTextContent('Sin SLA')
@@ -66,6 +78,7 @@ describe('OTs por validar (HU-09, CU-5 paso 1)', () => {
   it('sinOts_loIndica', async () => {
     base.idSesion = ID_JEFATURA
     orden(4).estado = 'VALIDADA'
+    orden(7).estado = 'VALIDADA'
     renderizarRuta('/por-validar')
 
     expect(await screen.findByText('No hay OTs esperando validación.')).toBeVisible()
@@ -99,6 +112,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_conLasFotos_pideConfirmarYQuedaValidada', async () => {
+    verificadaComunica()
     fotoDelCierre('ANTES')
     fotoDelCierre('DESPUES')
     renderizarRuta('/ordenes/4')
@@ -113,6 +127,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_sinFotos_advierteYValidaIgual', async () => {
+    verificadaComunica()
     renderizarRuta('/ordenes/4')
 
     const dialogo = await abrirValidacion()
@@ -125,6 +140,7 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
   })
 
   it('validar_elServidorAvisaQueFaltaUnaFoto_advierteYConfirma', async () => {
+    verificadaComunica()
     fotoDelCierre('ANTES')
     const despues = fotoDelCierre('DESPUES')
     renderizarRuta('/ordenes/4')
@@ -238,6 +254,58 @@ describe('validar u observar desde el detalle (HU-09, CU-5)', () => {
     expect(await screen.findByRole('region', { name: 'Cierre técnico' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Validar' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Observar' })).not.toBeInTheDocument()
+  })
+})
+
+describe('validar una OT sin verificación remota (#167)', () => {
+  beforeEach(() => {
+    base.idSesion = ID_JEFATURA
+  })
+
+  it('reclamo_noAvisaNiMuestraLaVerificacion', async () => {
+    renderizarRuta('/ordenes/7')
+
+    const cierre = await screen.findByRole('region', { name: 'Cierre técnico' })
+    expect(within(cierre).getByRole('button', { name: 'Validar' })).toBeVisible()
+    expect(within(cierre).queryByText('Verificación remota')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Nadie verificó todavía que el cruce comunique.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('reclamo_validarNoPideElMotivo', async () => {
+    renderizarRuta('/ordenes/7')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Validar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Validar OT-0007' })
+    expect(within(dialogo).queryByRole('textbox')).not.toBeInTheDocument()
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Validar sin esas fotos' }))
+
+    await waitFor(() => expect(orden(7).estado).toBe('VALIDADA'))
+    expect(orden(7).motivoSinVerificacion).toBeNull()
+  })
+
+  it('preventiva_validarNoPideElMotivo', async () => {
+    Object.assign(orden(4), { idIncidente: null, inicioSla: null, prioridad: null })
+    renderizarRuta('/ordenes/4')
+
+    const cierre = await screen.findByRole('region', { name: 'Cierre técnico' })
+    expect(within(cierre).queryByText('Verificación remota')).not.toBeInTheDocument()
+    fireEvent.click(within(cierre).getByRole('button', { name: 'Validar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Validar OT-0004' })
+    expect(within(dialogo).queryByRole('textbox')).not.toBeInTheDocument()
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Validar sin esas fotos' }))
+
+    await waitFor(() => expect(orden(4).estado).toBe('VALIDADA'))
+    expect(orden(4).motivoSinVerificacion).toBeNull()
+  })
+
+  it('monitoreo_muestraLaVerificacionSinVerificar', async () => {
+    renderizarRuta('/ordenes/4')
+
+    const cierre = await screen.findByRole('region', { name: 'Cierre técnico' })
+    expect(within(cierre).getByText('Verificación remota')).toBeVisible()
+    expect(within(cierre).getByText('Sin verificar', { selector: 'dd' })).toBeVisible()
   })
 })
 

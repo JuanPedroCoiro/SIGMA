@@ -34,7 +34,14 @@ export const ETIQUETA_ESTADO_OT: Record<EstadoOT, string> = {
 /** Estados desde los que se puede pausar (Fig. 18). */
 export const ESTADOS_PAUSABLES: readonly EstadoOT[] = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO']
 
-export type TipoOT = 'CORRECTIVA' | 'PREVENTIVA'
+export const TIPOS_OT = ['CORRECTIVA', 'PREVENTIVA'] as const
+
+export type TipoOT = (typeof TIPOS_OT)[number]
+
+export const ETIQUETA_TIPO_OT: Record<TipoOT, string> = {
+  CORRECTIVA: 'Correctiva',
+  PREVENTIVA: 'Preventiva',
+}
 
 export type PausaOT = {
   motivo: MotivoPausa
@@ -82,6 +89,10 @@ export type OrdenTrabajoDetalle = {
   cuadrilla: { id: number; nombre: string } | null
   /** null si es preventiva. */
   incidente: IncidenteDeOT | null
+  /** El trabajo a hacer (HU-06); null en las correctivas, que lo tienen en el incidente. */
+  descripcion: string | null
+  /** Fecha prevista («2026-12-20», HU-06); null en las correctivas. */
+  fechaPrevista: string | null
   /** Fecha de ejecución asignada («2026-11-12»); null si no está asignada. */
   fechaEjecucion: string | null
   inicioSla: string | null
@@ -104,6 +115,18 @@ export type OrdenTrabajoDetalle = {
   cerradaEnPlazo: boolean | null
   /** La última observación de la Jefatura (HU-09, CU-5 4a); null si nunca se observó. */
   observacion: Observacion | null
+  /**
+   * Si lleva la verificación remota (HU-09, CU-5 3b, #167): solo las OTs de incidentes detectados por
+   * monitoreo. Las de reclamos y las preventivas se validan sin ella.
+   */
+  requiereVerificacion: boolean
+  /**
+   * La verificación remota del último cierre (HU-09, CU-5 3b); null si no se verificó. Al volver a
+   * cerrarse se borra.
+   */
+  verificacion: Verificacion | null
+  /** Por qué la Jefatura validó sin una verificación «comunica» (3b); null si no hizo falta. */
+  motivoSinVerificacion: string | null
   /** Cuándo la aprobó la Jefatura (HU-09); null si no se validó. */
   validadaEn: string | null
   /**
@@ -113,6 +136,11 @@ export type OrdenTrabajoDetalle = {
   fotosFaltantes: MomentoFoto[]
   /** Qué cuadrilla tuvo la OT y cuándo (HU-20), del más viejo al más nuevo. */
   tramos: TramoOT[]
+  /**
+   * Si el usuario pasa el control de cuadrilla de las acciones sobre la OT (#112): un técnico, solo
+   * en las de su cuadrilla; Operador y Jefatura, siempre. No dice si el estado lo permite.
+   */
+  puedeOperar: boolean
 }
 
 /** Una observación de la Jefatura al validar (HU-09, CU-5 4a): qué tiene que corregir la cuadrilla. */
@@ -123,6 +151,39 @@ export type Observacion = {
 
 /** Largo máximo del motivo de una observación (OrdenTrabajo.LARGO_MAXIMO_OBSERVACION). */
 export const LARGO_MAXIMO_OBSERVACION = 500
+
+/** Lo que vio el Operador desde el centro de monitoreo (HU-09, CU-5 3b). */
+export type ResultadoVerificacion = 'COMUNICA' | 'NO_COMUNICA'
+
+export const ETIQUETA_RESULTADO_VERIFICACION: Record<ResultadoVerificacion, string> = {
+  COMUNICA: 'Comunica',
+  NO_COMUNICA: 'No comunica',
+}
+
+/** La verificación remota del último cierre, como OrdenTrabajoDetalle.Verificacion. */
+export type Verificacion = {
+  resultado: ResultadoVerificacion
+  comentario: string | null
+  verificadaEn: string
+}
+
+/**
+ * Largo máximo del comentario de la verificación (OrdenTrabajo.LARGO_MAXIMO_COMENTARIO_VERIFICACION):
+ * con «no comunica» se suma al motivo que ve la cuadrilla, que admite 500.
+ */
+export const LARGO_MAXIMO_COMENTARIO_VERIFICACION = 450
+
+/** Lo que manda «Verificación remota» (VerificarOtRequest). */
+export type DatosVerificacion = {
+  resultado: ResultadoVerificacion
+  comentario?: string
+}
+
+/** Lo que manda «Validar» (ValidarOtRequest): las confirmaciones de 3a y 3b. */
+export type DatosValidacion = {
+  aceptarSinFotos: boolean
+  motivoSinVerificacion?: string
+}
 
 /** El cierre técnico de la OT, como lo devuelve OrdenTrabajoDetalle.Cierre. */
 export type CierreTecnico = {
@@ -184,6 +245,16 @@ export type FotoIncidente = {
   url: string
 }
 
+/** El video del incidente (#119), sin el contenido: `url` lo devuelve (de a partes, con Range). */
+export type VideoIncidente = {
+  id: number
+  nombreOriginal: string
+  tipo: string
+  tamanioBytes: number
+  subidoEn: string
+  url: string
+}
+
 export const MOTIVOS_ANULACION = ['DUPLICADA', 'IMPROCEDENTE', 'OTRO'] as const
 
 export type MotivoAnulacion = (typeof MOTIVOS_ANULACION)[number]
@@ -220,6 +291,25 @@ export type DatosAsignacion = {
   idCuadrilla: number
   /** «2026-11-12»: fecha sin hora. */
   fechaEjecucion: string
+}
+
+/** Largo máximo de la descripción de una preventiva (OrdenTrabajo.LARGO_MAXIMO_DESCRIPCION). */
+export const LARGO_MAXIMO_DESCRIPCION_OT = 2000
+
+/** Cuántas instalaciones se pueden programar por vez (ProgramarPreventivasRequest). */
+export const MAXIMO_INSTALACIONES_PREVENTIVA = 100
+
+/**
+ * POST /api/v1/ordenes/preventivas (HU-06, CU-6): una OT por instalación. `idCuadrilla` y
+ * `fechaEjecucion` van juntos o no van: con ellos, las OTs nacen asignadas (CU-2).
+ */
+export type DatosPreventivas = {
+  idsInstalacion: number[]
+  descripcion: string
+  /** «2026-12-20»: fecha sin hora. */
+  fechaPrevista: string
+  idCuadrilla: number | null
+  fechaEjecucion: string | null
 }
 
 /** Un elemento de GET /api/v1/ordenes/carga-por-cuadrilla. Las que no vienen tienen 0. */

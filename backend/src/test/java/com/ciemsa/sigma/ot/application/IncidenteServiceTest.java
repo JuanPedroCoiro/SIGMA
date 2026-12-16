@@ -21,6 +21,7 @@ import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
 import com.ciemsa.sigma.ot.domain.ReglaSLA;
+import com.ciemsa.sigma.ot.domain.TipoOT;
 import com.ciemsa.sigma.ot.infrastructure.CategoriaFallaRepository;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
@@ -107,7 +108,7 @@ class IncidenteServiceTest {
                 null,
                 ID_USUARIO,
                 AHORA),
-            new OrdenGenerada(ot.getId(), incidente.getId(), ID_USUARIO, AHORA));
+            new OrdenGenerada(ot.getId(), TipoOT.CORRECTIVA, incidente.getId(), ID_USUARIO, AHORA));
   }
 
   @Test
@@ -223,7 +224,11 @@ class IncidenteServiceTest {
     assertThat(publicados)
         .containsExactly(
             new OrdenGenerada(
-                resultado.ordenTrabajo().getId(), incidente.getId(), ID_USUARIO, despues));
+                resultado.ordenTrabajo().getId(),
+                TipoOT.CORRECTIVA,
+                incidente.getId(),
+                ID_USUARIO,
+                despues));
   }
 
   @Test

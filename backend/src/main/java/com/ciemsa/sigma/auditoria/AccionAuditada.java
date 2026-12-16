@@ -6,6 +6,7 @@ public enum AccionAuditada {
   REGISTRO,
   CIERRE_SIN_OT,
   FOTOS_AGREGADAS,
+  VIDEO_AGREGADO,
   // Orden de trabajo
   GENERACION,
   CAMBIO_ESTADO,
@@ -15,6 +16,7 @@ public enum AccionAuditada {
   REANUDACION,
   LIBERACION,
   OBSERVACION,
+  VERIFICACION,
   ANULACION,
   // Usuario y cuadrilla
   ALTA,

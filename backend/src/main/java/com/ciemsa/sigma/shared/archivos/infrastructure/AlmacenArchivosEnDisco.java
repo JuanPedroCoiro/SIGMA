@@ -10,6 +10,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -57,6 +59,15 @@ public class AlmacenArchivosEnDisco implements AlmacenArchivos {
     } catch (IOException e) {
       throw new UncheckedIOException("No se pudo leer el archivo.", e);
     }
+  }
+
+  @Override
+  public Resource recurso(String ubicacion) {
+    Path archivo = resolver(ubicacion);
+    if (!Files.isRegularFile(archivo)) {
+      throw new NoEncontradoException("No se encontró el archivo.");
+    }
+    return new FileSystemResource(archivo);
   }
 
   @Override

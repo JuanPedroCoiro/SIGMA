@@ -152,7 +152,7 @@ class UsuarioTest {
     Cuadrilla cuadrilla = Cuadrilla.crear("Cuadrilla Norte", "Norte");
     Usuario tecnico = Usuario.crear("Juan", "juan@ciemsa.com", HASH, Rol.TECNICO, cuadrilla);
     tecnico.darDeBaja();
-    cuadrilla.desactivar(0);
+    cuadrilla.desactivar(0, 0);
 
     assertThatThrownBy(tecnico::reactivar)
         .isInstanceOf(ReglaNegocioException.class)

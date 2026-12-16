@@ -1,5 +1,12 @@
+import { isAxiosError } from 'axios'
 import { cliente } from '../../../shared/api/cliente'
-import type { CategoriaFalla, DatosIncidente, FotoIncidente, IncidenteResponse } from '../types'
+import type {
+  CategoriaFalla,
+  DatosIncidente,
+  FotoIncidente,
+  IncidenteResponse,
+  VideoIncidente,
+} from '../types'
 
 /** Sube fotos al incidente (#71), en el campo «fotos»: se suben todas o ninguna. */
 export async function subirFotosIncidente(
@@ -15,6 +22,28 @@ export async function subirFotosIncidente(
 export async function listarFotosIncidente(idIncidente: number): Promise<FotoIncidente[]> {
   const res = await cliente.get<FotoIncidente[]>(`/incidentes/${idIncidente}/fotos`)
   return res.data
+}
+
+/** Sube el video del incidente (#119), en el campo «video». Admite uno solo. */
+export async function subirVideoIncidente(
+  idIncidente: number,
+  archivo: File,
+): Promise<VideoIncidente> {
+  const formulario = new FormData()
+  formulario.append('video', archivo)
+  const res = await cliente.post<VideoIncidente>(`/incidentes/${idIncidente}/video`, formulario)
+  return res.data
+}
+
+/** Los datos del video del incidente, o null si no tiene (el backend responde 404). */
+export async function obtenerVideoIncidente(idIncidente: number): Promise<VideoIncidente | null> {
+  try {
+    const res = await cliente.get<VideoIncidente>(`/incidentes/${idIncidente}/video`)
+    return res.data
+  } catch (error) {
+    if (isAxiosError(error) && error.response?.status === 404) return null
+    throw error
+  }
 }
 
 /** Registra un incidente (CU-1): con OT, o en espera de un tercero (4b). */

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
+import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 
 // Datos de la API simulada (src/mocks/datos.ts): OT-0001 MEDIA asignada, vence en 46 h; OT-0002
@@ -92,7 +93,7 @@ describe('tablero de pendientes (#43)', () => {
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Generar OT' }))
 
     expect(await screen.findByText('No hay incidentes en espera de tercero.')).toBeVisible()
-    expect(await screen.findByRole('link', { name: 'OT-0007' })).toBeVisible()
+    expect(await screen.findByRole('link', { name: 'OT-0008' })).toBeVisible()
   })
 
   it('cerrarSinOt_quitaElIncidenteSinGenerarOt', async () => {
@@ -105,7 +106,7 @@ describe('tablero de pendientes (#43)', () => {
 
     expect(await screen.findByText('No hay incidentes en espera de tercero.')).toBeVisible()
     expect(base.incidentes.find((i) => i.numero === 'INC-0004')!.estado).toBe('CERRADO_SIN_OT')
-    expect(base.ordenes).toHaveLength(6) // las tres en curso y las tres del historial de INST-001
+    expect(base.ordenes).toHaveLength(7) // las tres en curso, las tres del historial de INST-001 y OT-0007
   })
 
   it('jefatura_veLaOpcionEnElMenu', async () => {
@@ -172,5 +173,70 @@ describe('tablero de pendientes (#43)', () => {
     expect(
       within(tablero).queryByRole('columnheader', { name: 'Acciones' }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe('tipo de OT en el tablero (#135, HU-06)', () => {
+  beforeEach(() => {
+    base.idSesion = ID_OPERADOR
+  })
+
+  /** Una preventiva Pendiente en INST-005: sin incidente, prioridad ni SLA. */
+  function agregarPreventiva() {
+    base.ordenes.push({
+      id: 50,
+      numero: 'OT-0050',
+      estado: 'PENDIENTE',
+      idCuadrilla: null,
+      fechaEjecucion: null,
+      inicioSla: null,
+      fechaLimite: null,
+      creadaEn: new Date().toISOString(),
+      estadoAnteriorPausa: null,
+      pausas: [],
+      prioridad: null,
+      idInstalacion: 5,
+      idIncidente: null,
+      iniciadaEn: null,
+      cierre: null,
+      descripcion: 'Limpieza de ópticas',
+      fechaPrevista: hoyEnMontevideo(),
+    })
+  }
+
+  it('columnaTipo_distingueCorrectivasDePreventivasSinMarcarlasVencidas', async () => {
+    agregarPreventiva()
+    renderizarRuta('/pendientes')
+
+    const correctiva = (await screen.findByRole('link', { name: 'OT-0001' })).closest('tr')!
+    expect(within(correctiva).getByText('Correctiva')).toBeVisible()
+    const preventiva = screen.getByRole('link', { name: 'OT-0050' }).closest('tr')!
+    expect(within(preventiva).getByText('Preventiva')).toBeVisible()
+    expect(within(preventiva).getByText('Sin SLA')).toBeVisible()
+    expect(preventiva).not.toHaveClass('fila-vencida')
+  })
+
+  it('filtroPorTipo_quedaEnLaUrlYMuestraSoloEseTipo', async () => {
+    agregarPreventiva()
+    const { router } = renderizarRuta('/pendientes')
+    await screen.findByRole('link', { name: 'OT-0001' })
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'PREVENTIVA' } })
+
+    await waitFor(() => expect(numerosDelTablero()).toEqual(['OT-0050']))
+    expect(router.state.location.search).toBe('?tipo=PREVENTIVA')
+
+    fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'CORRECTIVA' } })
+
+    await waitFor(() => expect(numerosDelTablero()).toEqual(['OT-0001', 'OT-0002', 'OT-0003']))
+  })
+
+  it('filtroPorTipo_sinOts_loDiceConElTipo', async () => {
+    renderizarRuta('/pendientes?tipo=PREVENTIVA')
+
+    expect(
+      await screen.findByText('No hay órdenes de trabajo preventivas pendientes.'),
+    ).toBeVisible()
+    expect(screen.getByLabelText('Tipo')).toHaveValue('PREVENTIVA')
   })
 })

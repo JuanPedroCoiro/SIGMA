@@ -52,10 +52,15 @@ public class Cuadrilla extends BaseEntity {
   }
 
   /**
-   * Baja lógica. Una cuadrilla inactiva no puede tener técnicos activos: primero hay que cambiarlos
-   * de cuadrilla.
+   * Baja lógica. Una cuadrilla inactiva no puede tener técnicos activos ni OTs abiertas (asignadas,
+   * en proceso o en pausa, #161): sus OTs dejarían de verse en la planificación. Las en pausa
+   * cuentan a propósito: hay que reanudarlas antes de reasignarlas. Si ya está inactiva, no cambia
+   * nada.
    */
-  public void desactivar(long tecnicosActivos) {
+  public void desactivar(long tecnicosActivos, long otsAbiertas) {
+    if (!activa) {
+      return;
+    }
     if (tecnicosActivos > 0) {
       String tecnicos = tecnicosActivos == 1 ? " técnico activo" : " técnicos activos";
       throw new ReglaNegocioException(
@@ -65,6 +70,13 @@ public class Cuadrilla extends BaseEntity {
               + tecnicosActivos
               + tecnicos
               + ". Primero cambialos de cuadrilla.");
+    }
+    if (otsAbiertas > 0) {
+      String ots =
+          otsAbiertas == 1
+              ? " OT abierta. Reasignala o liberala primero."
+              : " OTs abiertas. Reasignalas o liberalas primero.";
+      throw new ReglaNegocioException("La cuadrilla " + nombre + " tiene " + otsAbiertas + ots);
     }
     this.activa = false;
   }

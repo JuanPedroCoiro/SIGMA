@@ -227,7 +227,7 @@ class AsignacionOtControllerTest {
   @Test
   void cuadrillaInactiva_400ReglaNegocio() throws Exception {
     Cuadrilla inactiva = guardarCuadrilla("Cuadrilla Asignar Inactiva");
-    inactiva.desactivar(0);
+    inactiva.desactivar(0, 0);
     cuadrillaRepository.save(inactiva);
     OrdenTrabajo ot = guardarOt(o -> {});
 

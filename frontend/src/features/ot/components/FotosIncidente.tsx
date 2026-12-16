@@ -4,7 +4,7 @@ import {
   MAXIMO_FOTOS,
   TIPOS_FOTO,
   mensajeErrorFotos,
-  textoCantidadFotos,
+  textoFotosAdjuntas,
   validarFotosNuevas,
 } from '../fotos'
 import { useFotosIncidente, useSubirFotosIncidente } from '../hooks/useIncidentes'
@@ -91,7 +91,7 @@ function AgregarFotos({
     subir.mutate(
       { idIncidente, archivos: aceptadas },
       {
-        onSuccess: (subidas) => setAviso(`Se adjuntaron ${textoCantidadFotos(subidas.length)}.`),
+        onSuccess: (subidas) => setAviso(textoFotosAdjuntas(subidas.length)),
         onError: (error) =>
           setErrores([...rechazos, `No se pudieron subir las fotos: ${mensajeErrorFotos(error)}`]),
       },

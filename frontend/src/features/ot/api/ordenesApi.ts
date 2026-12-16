@@ -4,6 +4,9 @@ import type {
   DatosAsignacion,
   DatosCierre,
   DatosPausa,
+  DatosPreventivas,
+  DatosValidacion,
+  DatosVerificacion,
   FotoCierre,
   MomentoFoto,
   OrdenTrabajoDetalle,
@@ -43,11 +46,21 @@ export async function anularOrden(id: number, motivo: string): Promise<OrdenTrab
  */
 export async function validarOrden(
   id: number,
-  aceptarSinFotos: boolean,
+  datos: DatosValidacion,
 ): Promise<OrdenTrabajoDetalle> {
-  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/validar`, {
-    aceptarSinFotos,
-  })
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/validar`, datos)
+  return res.data
+}
+
+/**
+ * HU-09 (CU-5 3b), Operador o Jefatura: si el cruce volvió a comunicar. «No comunica» devuelve la
+ * OT a Asignada, a la misma cuadrilla.
+ */
+export async function verificarOrden(
+  id: number,
+  datos: DatosVerificacion,
+): Promise<OrdenTrabajoDetalle> {
+  const res = await cliente.post<OrdenTrabajoDetalle>(`/ordenes/${id}/verificacion`, datos)
   return res.data
 }
 
@@ -68,6 +81,18 @@ export async function obtenerCargaPorCuadrilla(fecha: string): Promise<CargaCuad
   const res = await cliente.get<CargaCuadrilla[]>('/ordenes/carga-por-cuadrilla', {
     params: { fecha },
   })
+  return res.data
+}
+
+/**
+ * HU-06 (CU-6), solo la Jefatura: una OT preventiva por instalación. Todo o nada: con una
+ * instalación inexistente o inactiva, 400 instalacion-invalida con `idsInstalacion`; con
+ * asignación, los mismos errores que asignar (fecha-anterior). Responde las OTs creadas.
+ */
+export async function programarPreventivas(
+  datos: DatosPreventivas,
+): Promise<OrdenTrabajoDetalle[]> {
+  const res = await cliente.post<OrdenTrabajoDetalle[]>('/ordenes/preventivas', datos)
   return res.data
 }
 

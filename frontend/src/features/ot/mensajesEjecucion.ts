@@ -21,13 +21,21 @@ const ESTADOS_CERRADA: readonly EstadoOT[] = ['CERRADA_TECNICA', 'VALIDADA']
  * El mensaje para el técnico según el error de iniciar o cerrar. Sin respuesta del servidor es
  * «sin conexión»: el formulario se conserva y se puede reintentar con el mismo idOperacion. Los
  * errores de validación por campo los pone el formulario con aplicarErroresDelServidor.
+ *
+ * `indicacionSinConexion` reemplaza lo que sigue a «No hay conexión.» cuando la pantalla no
+ * ofrece «Reintentar» (por ejemplo, liberar, que cierra su diálogo) o no hay nada cargado (#147).
  */
-export function mensajeErrorEjecucion(error: unknown): ErrorEjecucion {
+export function mensajeErrorEjecucion(
+  error: unknown,
+  indicacionSinConexion?: string,
+): ErrorEjecucion {
   if (isAxiosError(error) && !error.response) {
     return {
       tipo: 'sin-conexion',
-      mensaje:
-        'No hay conexión. Lo que cargaste sigue acá: cuando tengas señal, tocá «Reintentar».',
+      mensaje: `No hay conexión. ${
+        indicacionSinConexion ??
+        'Lo que cargaste sigue acá: cuando tengas señal, tocá «Reintentar».'
+      }`,
     }
   }
   const problema = obtenerProblemDetail(error)

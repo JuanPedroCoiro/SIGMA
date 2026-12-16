@@ -110,8 +110,8 @@ public enum EstadoOT {
   },
   CERRADA_TECNICA {
     @Override
-    void validar(OrdenTrabajo ot, Instant ahora) {
-      ot.registrarValidacion(ahora);
+    void validar(OrdenTrabajo ot, String motivoSinVerificacion, Instant ahora) {
+      ot.registrarValidacion(motivoSinVerificacion, ahora);
       ot.cambiarEstado(VALIDADA, ahora);
     }
 
@@ -120,6 +120,17 @@ public enum EstadoOT {
     void observar(OrdenTrabajo ot, String motivo, Instant ahora) {
       ot.registrarObservacion(motivo, ahora);
       ot.cambiarEstado(ASIGNADA, ahora);
+    }
+
+    /** CU-5 3b. «No comunica» vuelve a la misma cuadrilla, como una observación. */
+    @Override
+    void verificar(
+        OrdenTrabajo ot, ResultadoVerificacion resultado, String comentario, Instant ahora) {
+      ot.registrarVerificacion(resultado, comentario, ahora);
+      if (resultado == ResultadoVerificacion.NO_COMUNICA) {
+        ot.registrarObservacion(ot.motivoNoComunica(), ahora);
+        ot.cambiarEstado(ASIGNADA, ahora);
+      }
     }
 
     @Override
@@ -195,12 +206,17 @@ public enum EstadoOT {
     throw new TransicionInvalidaException(this, "cerrar");
   }
 
-  void validar(OrdenTrabajo ot, Instant ahora) {
+  void validar(OrdenTrabajo ot, String motivoSinVerificacion, Instant ahora) {
     throw new TransicionInvalidaException(this, "validar");
   }
 
   void observar(OrdenTrabajo ot, String motivo, Instant ahora) {
     throw new TransicionInvalidaException(this, "observar");
+  }
+
+  void verificar(
+      OrdenTrabajo ot, ResultadoVerificacion resultado, String comentario, Instant ahora) {
+    throw new TransicionInvalidaException(this, "verificar");
   }
 
   void anular(OrdenTrabajo ot, String motivo, Long idUsuario, Instant ahora) {

@@ -73,7 +73,7 @@ class ValidacionOtServiceTest {
     when(accesoOt.buscarParaModificar(1L)).thenReturn(ot);
     when(armadorDetalleOt.fotosFaltantes(ot)).thenReturn(List.of());
 
-    servicio.validar(1L, false);
+    servicio.validar(1L, false, "Sin enlace");
 
     assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
     assertThat(ot.getValidadaEn()).isEqualTo(AHORA);
@@ -90,7 +90,7 @@ class ValidacionOtServiceTest {
     when(accesoOt.buscarParaModificar(1L)).thenReturn(ot);
     when(armadorDetalleOt.fotosFaltantes(ot)).thenReturn(List.of(MomentoFoto.DESPUES));
 
-    assertThatThrownBy(() -> servicio.validar(1L, false))
+    assertThatThrownBy(() -> servicio.validar(1L, false, "Sin enlace"))
         .isInstanceOf(FotosFaltantesException.class)
         .hasMessageContaining("del después")
         .extracting("propiedades")
@@ -106,7 +106,7 @@ class ValidacionOtServiceTest {
     OrdenTrabajo ot = cerrada();
     when(accesoOt.buscarParaModificar(1L)).thenReturn(ot);
 
-    servicio.validar(1L, true);
+    servicio.validar(1L, true, "Sin enlace");
 
     assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
     verify(armadorDetalleOt, never()).fotosFaltantes(any());
@@ -118,7 +118,7 @@ class ValidacionOtServiceTest {
     when(accesoOt.buscarParaModificar(1L)).thenReturn(ot);
     when(armadorDetalleOt.fotosFaltantes(ot)).thenReturn(List.of());
 
-    assertThatThrownBy(() -> servicio.validar(1L, false))
+    assertThatThrownBy(() -> servicio.validar(1L, false, "Sin enlace"))
         .isInstanceOf(TransicionInvalidaException.class);
 
     verify(ordenTrabajoRepository, never()).save(any());
@@ -165,7 +165,12 @@ class ValidacionOtServiceTest {
   }
 
   private static OrdenTrabajo enProceso() {
-    OrdenTrabajo ot = OrdenTrabajo.preventiva(10L, null, CERRADA.minusSeconds(7200));
+    OrdenTrabajo ot =
+        OrdenTrabajo.preventiva(
+            10L,
+            "Mantenimiento preventivo",
+            LocalDate.of(2026, 12, 15),
+            CERRADA.minusSeconds(7200));
     ReflectionTestUtils.setField(ot, "id", 1L);
     ReflectionTestUtils.setField(ot, "numero", "OT-0001");
     ot.asignar(7L, LocalDate.parse("2026-11-25"), CERRADA.minusSeconds(7200));

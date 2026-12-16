@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
+import { onlineManager } from '@tanstack/react-query'
 import { cleanup, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
+import { leerDuracionVideo } from '../features/ot/duracionVideo'
 import { base, reiniciarBaseSimulada } from '../mocks/datos'
 import { servidor } from '../mocks/servidor'
 import { mapaSimulado } from './reactLeafletSimulado'
@@ -8,6 +10,12 @@ import { descartarQueryClients, renderizarRuta } from './renderizarRuta'
 
 // Leaflet no funciona en jsdom (sin tamaños ni teselas): el mapa usa react-leaflet simulado (#70).
 vi.mock('react-leaflet', () => import('./reactLeafletSimulado'))
+
+// jsdom no carga videos: la duración del video del incidente (#119) la fija cada test con
+// vi.mocked(leerDuracionVideo). Va acá y no en cada test porque el calentamiento importa la app
+// entera antes que los tests: un vi.mock en el test llegaría tarde. Sin fijarla, es null (el
+// navegador no la pudo leer).
+vi.mock('../features/ot/duracionVideo', () => ({ leerDuracionVideo: vi.fn() }))
 
 // jsdom no implementa las URLs de objetos, que dan la vista previa de las fotos (#71).
 let urlsCreadas = 0
@@ -19,6 +27,9 @@ const ID_JEFATURA = 1
 /** Desmonta, espera los pedidos que quedaron en curso y recién entonces reinicia la base. */
 async function limpiar() {
   cleanup()
+  // Si un test cortó la red (src/test/sinConexion.ts) y falló antes de volverla, las mutaciones
+  // pausadas trabarían descartarQueryClients y el test siguiente arrancaría sin red (#147).
+  onlineManager.setOnline(true)
   await descartarQueryClients()
   // React Query avisa a los componentes con un setTimeout (notifyManager). Si queda un aviso en
   // cola al terminar el último test del archivo, corre después de que Vitest desarma jsdom y React
@@ -27,6 +38,7 @@ async function limpiar() {
   servidor.resetHandlers()
   reiniciarBaseSimulada()
   Object.values(mapaSimulado).forEach((funcion) => funcion.mockClear())
+  vi.mocked(leerDuracionVideo).mockReset().mockResolvedValue(null)
 }
 
 /**

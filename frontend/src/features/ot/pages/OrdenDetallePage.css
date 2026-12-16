@@ -102,3 +102,13 @@
 .orden-fotos-agregar {
   margin-top: 0.75rem;
 }
+
+/* Video del incidente (#119): ancho completo en el celular, sin pasar de un tamaño cómodo. */
+.orden-video {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 24rem;
+  background: #000;
+  border-radius: 0.375rem;
+}

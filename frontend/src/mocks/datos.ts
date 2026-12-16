@@ -8,6 +8,7 @@ import type {
   OrigenIncidente,
   PausaOT,
   Prioridad,
+  Verificacion,
 } from '../features/ot/types'
 import { hoyEnMontevideo } from '../shared/lib/fechas'
 import type { Rol } from '../shared/lib/roles'
@@ -75,6 +76,9 @@ export type OrdenSimulada = {
   idInstalacion: number
   /** El incidente que la originó; null si es preventiva. */
   idIncidente: number | null
+  /** Solo las preventivas (HU-06): el trabajo y la fecha prevista. Sin el campo, null. */
+  descripcion?: string | null
+  fechaPrevista?: string | null
   /** Cuándo la inició el técnico (HU-07); null si no empezó. */
   iniciadaEn: string | null
   /** El cierre técnico con su identificador de operación (R8); null si no se cerró. */
@@ -88,6 +92,10 @@ export type OrdenSimulada = {
   observacion?: Observacion | null
   /** Cuándo se validó (HU-09); sin validar, no está o es null. */
   validadaEn?: string | null
+  /** La verificación remota del último cierre (CU-5 3b); sin verificar, no está o es null. */
+  verificacion?: Verificacion | null
+  /** Por qué se validó sin una verificación «comunica» (3b). */
+  motivoSinVerificacion?: string | null
 }
 
 export type CierreSimulado = CierreTecnico & { idOperacion: string }
@@ -123,6 +131,16 @@ export type FotoSimulada = {
   subidaEn: string
 }
 
+/** Los datos del video del incidente (#119). El contenido queda en memoria (handlers/video.ts). */
+export type VideoSimulado = {
+  id: number
+  idIncidente: number
+  nombreOriginal: string
+  tipo: string
+  tamanioBytes: number
+  subidoEn: string
+}
+
 /** Una foto del cierre técnico (#90). Sin contenido: la imagen es un marcador. */
 export type FotoCierreSimulada = Omit<FotoSimulada, 'idIncidente'> & {
   idOrdenTrabajo: number
@@ -138,6 +156,8 @@ type Base = {
   categorias: CategoriaSimulada[]
   fotos: FotoSimulada[]
   fotosCierre: FotoCierreSimulada[]
+  /** Sin versión nueva de la clave: `cargar` completa las colecciones que falten (#119). */
+  videos: VideoSimulado[]
   /** Usuario con la sesión abierta, o null. */
   idSesion: number | null
 }
@@ -150,7 +170,7 @@ type Base = {
 // terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92). v10:
 // observación y fecha de validación de la OT (HU-09, #91). v11: tramos de cuadrilla de la OT
 // (HU-20, #93).
-const CLAVE_ALMACEN = 'sigma.apiSimulada.v11'
+const CLAVE_ALMACEN = 'sigma.apiSimulada.v12'
 
 const NOMBRES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fabián', 'Gabriela', 'Hernán']
 const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Duarte']
@@ -330,10 +350,26 @@ function crearOrdenes(): OrdenSimulada[] {
       motivoAnulacion: 'Duplicada: misma falla que OT-0004',
       anuladaEn: haceHoras(119),
     }),
+    // De un reclamo, cerrada técnicamente en INST-006: se valida sin la verificación remota, que
+    // solo llevan las de monitoreo como OT-0004 (#167).
+    terminada(7, 'CERRADA_TECNICA', 8, 30, {
+      idInstalacion: 6,
+      iniciadaEn: haceHoras(29),
+      cierre: {
+        cerradaEn: haceHoras(28),
+        diagnostico: 'Pulsador peatonal trabado',
+        solucion: 'Se cambió el pulsador',
+        observaciones: null,
+        idOperacion: 'cerrada-ot-7',
+      },
+    }),
   ]
 }
 
-/** Una OT terminada de INST-001, de la cuadrilla Norte, generada hace `horas` horas. */
+/**
+ * Una OT terminada de la cuadrilla Norte, generada hace `horas` horas; de INST-001 salvo que `datos`
+ * diga otra.
+ */
 function terminada(
   id: number,
   estado: EstadoOT,
@@ -456,6 +492,20 @@ function crearIncidentes(): IncidenteSimulado[] {
       causa: 'Corte programado',
       creadoEn: haceHoras(96),
     },
+    // El de OT-0007, un reclamo de INST-006 (#167).
+    {
+      id: 8,
+      numero: 'INC-0008',
+      estado: 'CON_OT',
+      origen: 'RECLAMO_ORGANISMO',
+      idCategoriaFalla: 2,
+      prioridad: 'MEDIA',
+      idInstalacion: 6,
+      descripcion: 'El pulsador peatonal no responde',
+      tercero: null,
+      causa: null,
+      creadoEn: haceHoras(30),
+    },
   ]
 }
 
@@ -538,6 +588,7 @@ function crearBaseInicial(): Base {
     categorias: crearCategorias(),
     fotos: crearFotos(),
     fotosCierre: crearFotosCierre(),
+    videos: [],
     idSesion: null,
   }
 }

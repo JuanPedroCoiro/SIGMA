@@ -1,9 +1,9 @@
 import { cleanup, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { renderizarRuta } from '../test/renderizarRuta'
-import type { Sesion } from './sesion/sesion'
+import type { Rol, Sesion } from './sesion/sesion'
 
-function sesionDe(rol: 'JEFATURA' | 'TECNICO' | 'OPERADOR'): Sesion {
+function sesionDe(rol: Rol): Sesion {
   return {
     estado: 'autenticado',
     usuario: { id: 1, nombre: 'Ana Pérez', correo: 'ana@sigma.test', rol, idCuadrilla: null },
@@ -36,11 +36,12 @@ describe('router', () => {
     expect(screen.getByRole('link', { name: 'Estado del sistema' })).toBeInTheDocument()
   })
 
-  it('menu_tecnico_soloVeInicioYMisOts', () => {
+  it('menu_tecnico_soloVeInicioMisOtsYMapa', () => {
     renderizarRuta('/', sesionDe('TECNICO'))
 
     expect(screen.getByRole('link', { name: 'Inicio' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mis OTs' })).toHaveAttribute('href', '/mis-ots')
+    expect(screen.getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa')
     expect(screen.queryByRole('link', { name: 'Instalaciones' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Cuadrillas' })).not.toBeInTheDocument()
@@ -54,6 +55,38 @@ describe('router', () => {
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Cuadrillas' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Mis OTs' })).not.toBeInTheDocument()
+  })
+
+  it('menu_mapa_loVenJefaturaOperadorYTecnicoPeroNoElEncargadoDeStock', () => {
+    const menu = () => within(screen.getByRole('navigation', { name: 'Menú principal' }))
+
+    renderizarRuta('/', sesionDe('JEFATURA'))
+    expect(menu().getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa')
+    cleanup()
+
+    renderizarRuta('/', sesionDe('OPERADOR'))
+    expect(menu().getByRole('link', { name: 'Mapa' })).toBeInTheDocument()
+    cleanup()
+
+    renderizarRuta('/', sesionDe('TECNICO'))
+    expect(menu().getByRole('link', { name: 'Mapa' })).toHaveAttribute('href', '/mapa')
+    cleanup()
+
+    renderizarRuta('/', sesionDe('ENCARGADO_STOCK'))
+    expect(menu().queryByRole('link', { name: 'Mapa' })).not.toBeInTheDocument()
+  })
+
+  it('rutaDelMapa_tecnico_puedeAbrirla', () => {
+    // Decisión del 05/12 (#138): el técnico también ve el estado de las instalaciones.
+    const { router } = renderizarRuta('/mapa', sesionDe('TECNICO'))
+
+    expect(router.state.location.pathname).toBe('/mapa')
+  })
+
+  it('rutaDelMapa_encargadoDeStock_loRedirigeAlInicio', () => {
+    const { router } = renderizarRuta('/mapa', sesionDe('ENCARGADO_STOCK'))
+
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('rutaDeMisOts_operador_loRedirigeAlInicio', () => {
@@ -108,6 +141,22 @@ describe('router', () => {
 
     expect(router.state.location.pathname).toBe('/')
     expect(screen.getByRole('heading', { name: 'Hola, Ana Pérez' })).toBeInTheDocument()
+  })
+
+  it('programarPreventiva_soloLaJefatura', () => {
+    // HU-06 (CU-6): en el menú y en la ruta, solo la Jefatura.
+    const menu = () => within(screen.getByRole('navigation', { name: 'Menú principal' }))
+
+    renderizarRuta('/', sesionDe('JEFATURA'))
+    expect(menu().getByRole('link', { name: 'Programar preventiva' })).toHaveAttribute(
+      'href',
+      '/preventivas/nueva',
+    )
+    cleanup()
+
+    const { router } = renderizarRuta('/preventivas/nueva', sesionDe('OPERADOR'))
+    expect(menu().queryByRole('link', { name: 'Programar preventiva' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('rutaInexistente_cualquierSesion_muestraNoEncontrada', () => {

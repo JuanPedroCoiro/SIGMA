@@ -10,6 +10,7 @@ import {
   type Prioridad,
 } from '../../types'
 import type { FotoElegida } from '../../fotos'
+import { textoDuracion, textoTamanio, type VideoElegido } from '../../video'
 import { MiniaturasFotos } from '../MiniaturasFotos'
 import type { PasoConCampos } from './pasos'
 
@@ -17,6 +18,7 @@ type Props = {
   instalacion: Instalacion | null
   catalogo: readonly CategoriaFalla[]
   fotos: readonly FotoElegida[]
+  video: VideoElegido | null
   onEditar: (paso: PasoConCampos) => void
 }
 
@@ -38,8 +40,13 @@ function textoPrioridad(prioridad: Prioridad | '' | undefined, categoria?: Categ
     : `${etiqueta} (cambiada; la categoría sugiere ${ETIQUETA_PRIORIDAD[categoria.prioridadSugerida]})`
 }
 
+function textoVideo({ archivo, duracion }: VideoElegido) {
+  const detalle = [textoTamanio(archivo.size), duracion !== null && textoDuracion(duracion)]
+  return `${archivo.name} (${detalle.filter(Boolean).join(', ')})`
+}
+
 /** Paso 3: todo lo cargado, con «Editar» por sección. Se confirma desde acá. */
-export function ResumenIncidente({ instalacion, catalogo, fotos, onEditar }: Props) {
+export function ResumenIncidente({ instalacion, catalogo, fotos, video, onEditar }: Props) {
   const { control } = useFormContext<CamposIncidente>()
   const valores = useWatch({ control })
   const categoria = catalogo.find((c) => String(c.id) === valores.idCategoriaFalla)
@@ -74,6 +81,11 @@ export function ResumenIncidente({ instalacion, catalogo, fotos, onEditar }: Pro
       titulo: 'Fotos',
       filas: fotos.length === 0 ? [{ etiqueta: 'Fotos', valor: 'Sin fotos' }] : [],
       contenido: <MiniaturasFotos fotos={fotos} />,
+    },
+    {
+      paso: 2,
+      titulo: 'Video',
+      filas: [{ etiqueta: 'Video', valor: video ? textoVideo(video) : 'Sin video' }],
     },
   ]
 

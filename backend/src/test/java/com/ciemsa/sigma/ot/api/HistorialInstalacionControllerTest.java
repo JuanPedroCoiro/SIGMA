@@ -22,10 +22,13 @@ import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
 import com.ciemsa.sigma.ot.domain.TipoImagen;
+import com.ciemsa.sigma.ot.domain.TipoVideo;
+import com.ciemsa.sigma.ot.domain.VideoIncidente;
 import com.ciemsa.sigma.ot.infrastructure.AdjuntoRepository;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
+import com.ciemsa.sigma.ot.infrastructure.VideoIncidenteRepository;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import java.math.BigDecimal;
@@ -72,6 +75,7 @@ class HistorialInstalacionControllerTest {
   @Autowired private IncidenteRepository incidenteRepository;
   @Autowired private OrdenTrabajoRepository ordenTrabajoRepository;
   @Autowired private AdjuntoRepository adjuntoRepository;
+  @Autowired private VideoIncidenteRepository videoIncidenteRepository;
 
   private MockMvc mvc;
   private final List<Long> usuarios = new ArrayList<>();
@@ -116,7 +120,7 @@ class HistorialInstalacionControllerTest {
             idInstalacion,
             ot -> {
               cerrar(ot, horasAtras(2), "Lámpara quemada");
-              ot.validar(horasAtras(2));
+              ot.validar("Sin enlace", horasAtras(2));
             });
     anulada =
         guardarCorrectiva(idInstalacion, ot -> ot.anular("Duplicada", jefatura.getId(), ahora));
@@ -145,6 +149,7 @@ class HistorialInstalacionControllerTest {
       String incidentes = " (SELECT id_incidente FROM incidente WHERE id_instalacion = ?)";
       jdbc.update("DELETE FROM adjunto WHERE id_orden_trabajo IN" + ordenes, id);
       jdbc.update("DELETE FROM adjunto WHERE id_incidente IN" + incidentes, id);
+      jdbc.update("DELETE FROM video_incidente WHERE id_incidente IN" + incidentes, id);
       jdbc.update("DELETE FROM pausa_ot WHERE id_orden_trabajo IN" + ordenes, id);
       jdbc.update("DELETE FROM tramo_cuadrilla_ot WHERE id_orden_trabajo IN" + ordenes, id);
       jdbc.update("DELETE FROM orden_trabajo WHERE id_instalacion = ?", id);
@@ -266,6 +271,22 @@ class HistorialInstalacionControllerTest {
         .andExpect(jsonPath(campo(validada, "fotosCierre"), contains(2)));
   }
 
+  // --- Video (#119) ---
+
+  @Test
+  void listar_tieneVideo_aunqueLaEntradaNoTengaFotos() throws Exception {
+    videoDelIncidente(cerradoSinOt.getId());
+    videoDelIncidente(validada.getIncidente().getId());
+
+    historial(jefatura)
+        .andExpect(jsonPath(campo(cerradoSinOt, "tieneVideo"), contains(true)))
+        .andExpect(jsonPath(campo(cerradoSinOt, "fotosIncidente"), contains(0)))
+        .andExpect(jsonPath(campo(validada, "tieneVideo"), contains(true)))
+        .andExpect(jsonPath(campo(cerrada, "tieneVideo"), contains(false)))
+        .andExpect(jsonPath(campo(enEspera, "tieneVideo"), contains(false)))
+        .andExpect(jsonPath(campo(anulada, "tieneVideo"), contains(false)));
+  }
+
   // --- Quién ve qué ---
 
   @Test
@@ -325,6 +346,18 @@ class HistorialInstalacionControllerTest {
               ubicacion(),
               operador.getId()));
     }
+  }
+
+  /** Solo la fila, como las fotos. */
+  private void videoDelIncidente(Long idIncidente) {
+    videoIncidenteRepository.save(
+        VideoIncidente.nuevo(
+            idIncidente,
+            "video.mp4",
+            TipoVideo.MP4,
+            10,
+            "test-historial/" + UUID.randomUUID() + ".mp4",
+            operador.getId()));
   }
 
   private static String ubicacion() {

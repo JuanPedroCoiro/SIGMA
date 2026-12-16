@@ -18,6 +18,8 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.REANUDACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REASIGNACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REGISTRO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.RESTABLECIMIENTO_CONTRASENA;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.VERIFICACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.VIDEO_AGREGADO;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.CUADRILLA;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.INCIDENTE;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.ORDEN_TRABAJO;
@@ -45,6 +47,9 @@ import com.ciemsa.sigma.ot.domain.OrdenLiberada;
 import com.ciemsa.sigma.ot.domain.OrdenObservada;
 import com.ciemsa.sigma.ot.domain.OrdenPausada;
 import com.ciemsa.sigma.ot.domain.OrdenReanudada;
+import com.ciemsa.sigma.ot.domain.OrdenValidadaSinVerificacion;
+import com.ciemsa.sigma.ot.domain.OrdenVerificada;
+import com.ciemsa.sigma.ot.domain.VideoIncidenteAgregado;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -122,6 +127,19 @@ class BitacoraListener {
         valores("cantidad", e.idsAdjunto().size(), "idsAdjunto", e.idsAdjunto()));
   }
 
+  /** El video del incidente (#119), como las fotos: solo su id, no el nombre del archivo. */
+  @EventListener
+  public void on(VideoIncidenteAgregado e) {
+    auditoria.registrar(
+        INCIDENTE,
+        e.idIncidente(),
+        VIDEO_AGREGADO,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("idVideo", e.idVideo()));
+  }
+
   // --- Órdenes de trabajo ---
 
   @EventListener
@@ -133,7 +151,7 @@ class BitacoraListener {
         e.idUsuario(),
         e.ocurridoEn(),
         null,
-        valores("idIncidente", e.idIncidente()));
+        valores("tipo", e.tipo(), "idIncidente", e.idIncidente()));
   }
 
   @EventListener
@@ -220,6 +238,35 @@ class BitacoraListener {
         e.ocurridoEn(),
         null,
         valores("motivo", e.motivo()));
+  }
+
+  /**
+   * Verificación remota del Operador (HU-09, CU-5 3b): resultado y comentario. Con «no comunica»,
+   * el paso de Cerrada técnica a Asignada lo registra el EstadoOrdenCambiado.
+   */
+  @EventListener
+  public void on(OrdenVerificada e) {
+    auditoria.registrar(
+        ORDEN_TRABAJO,
+        e.idOrdenTrabajo(),
+        VERIFICACION,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("resultado", e.resultado(), "comentario", e.comentario()));
+  }
+
+  /** La Jefatura validó sin una verificación «comunica» (CU-5 3b): queda el motivo. */
+  @EventListener
+  public void on(OrdenValidadaSinVerificacion e) {
+    auditoria.registrar(
+        ORDEN_TRABAJO,
+        e.idOrdenTrabajo(),
+        VERIFICACION,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores("resultado", "SIN_VERIFICAR", "motivo", e.motivo()));
   }
 
   @EventListener

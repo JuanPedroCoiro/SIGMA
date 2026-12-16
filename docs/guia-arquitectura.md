@@ -19,7 +19,7 @@ Capacidad de referencia: 2 integrantes × 17 h/semana (498 horas-persona en tota
 
 ## Vista general
 
-Un solo backend desplegable con los siete módulos de dominio de la Fig. 19 del anteproyecto; cada módulo tiene las mismas cuatro capas. El frontend es una SPA que habla con el backend por REST, con la sesión en una cookie, y toma las teselas del mapa de OpenStreetMap.
+Un solo backend desplegable con los siete módulos de dominio de la Fig. 19 del anteproyecto; cada módulo tiene las mismas cuatro capas. El frontend es una SPA que habla con el backend por REST, con la sesión en una cookie, y toma las teselas del mapa de OpenStreetMap (plano) y de Esri World Imagery (satélite, PoC #48).
 
 Las cuatro capas completas son como queda `ot`. Los módulos livianos usan solo una parte (ver «Backend: paquetes»).
 

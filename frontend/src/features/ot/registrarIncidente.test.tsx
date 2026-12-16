@@ -1,16 +1,17 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw/http'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { base } from '../../mocks/datos'
 import { problema } from '../../mocks/problemas'
 import { servidor } from '../../mocks/servidor'
 import { formatearFechaHoraMontevideo } from '../../shared/lib/fechas'
 import { mapaSimulado } from '../../test/reactLeafletSimulado'
 import { renderizarRuta } from '../../test/renderizarRuta'
+import { leerDuracionVideo } from './duracionVideo'
 
 // Datos de la API simulada (src/mocks/datos.ts): INST-001..025, la 25 («Cruce Peñarol») sin regla
 // de SLA; categorías de db/datos-prueba (Semáforo apagado → ALTA, Lámpara quemada → MEDIA, Otra
-// → MEDIA); OT-0001..0006 e INC-0001..0007, así que lo nuevo es OT-0007 e INC-0008.
+// → MEDIA); OT-0001..0007 e INC-0001..0008, así que lo nuevo es OT-0008 e INC-0009.
 const ID_OPERADOR = 3
 const ID_JEFATURA = 1
 const ID_SEMAFORO_APAGADO = '1'
@@ -92,12 +93,12 @@ function filaDelResumen(etiqueta: string) {
 }
 
 function seRegistro() {
-  return base.incidentes.some((i) => i.numero === 'INC-0008')
+  return base.incidentes.some((i) => i.numero === 'INC-0009')
 }
 
 /** Las fotos del incidente nuevo: la semilla tiene las de otros (historial, HU-10). */
 function fotosDelNuevoIncidente() {
-  const incidente = base.incidentes.find((i) => i.numero === 'INC-0008')
+  const incidente = base.incidentes.find((i) => i.numero === 'INC-0009')
   return base.fotos.filter((f) => f.idIncidente === incidente?.id)
 }
 
@@ -112,12 +113,12 @@ describe('registrar incidente (#40, en pasos #69)', () => {
     confirmar()
 
     const estado = await screen.findByRole('status')
-    const orden = base.ordenes.find((o) => o.numero === 'OT-0007')!
-    expect(estado).toHaveTextContent('Se generó la OT-0007 (incidente INC-0008)')
+    const orden = base.ordenes.find((o) => o.numero === 'OT-0008')!
+    expect(estado).toHaveTextContent('Se generó la OT-0008 (incidente INC-0009)')
     expect(estado).toHaveTextContent(
       `vence a las ${formatearFechaHoraMontevideo(orden.fechaLimite!)}`,
     )
-    expect(screen.getByRole('link', { name: 'Ver OT-0007' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ver OT-0008' })).toHaveAttribute(
       'href',
       `/ordenes/${orden.id}`,
     )
@@ -132,8 +133,8 @@ describe('registrar incidente (#40, en pasos #69)', () => {
     confirmar()
 
     const estado = await screen.findByRole('status')
-    expect(estado).toHaveTextContent('Se generó la OT-0007 (incidente INC-0008), SLA sin definir.')
-    expect(base.ordenes.find((o) => o.numero === 'OT-0007')!.fechaLimite).toBeNull()
+    expect(estado).toHaveTextContent('Se generó la OT-0008 (incidente INC-0009), SLA sin definir.')
+    expect(base.ordenes.find((o) => o.numero === 'OT-0008')!.fechaLimite).toBeNull()
   })
 
   it('falladeTercero_quedaEnEsperaYApareceEnPendientes', async () => {
@@ -150,15 +151,15 @@ describe('registrar incidente (#40, en pasos #69)', () => {
 
     const estado = await screen.findByRole('status')
     expect(estado).toHaveTextContent(
-      'El incidente INC-0008 quedó en espera de tercero; aparece en Pendientes.',
+      'El incidente INC-0009 quedó en espera de tercero; aparece en Pendientes.',
     )
     expect(screen.queryByRole('link', { name: /Ver OT/ })).not.toBeInTheDocument()
-    const incidente = base.incidentes.find((i) => i.numero === 'INC-0008')!
+    const incidente = base.incidentes.find((i) => i.numero === 'INC-0009')!
     expect(incidente.estado).toBe('EN_ESPERA_TERCERO')
     expect(incidente.causa).toBeNull()
 
     fireEvent.click(within(estado).getByRole('link', { name: 'Pendientes' }))
-    expect(await screen.findByText('INC-0008')).toBeInTheDocument()
+    expect(await screen.findByText('INC-0009')).toBeInTheDocument()
   })
 
   it('categoria_sugiereLaPrioridadYSePuedeCambiar', async () => {
@@ -188,7 +189,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
     confirmar()
 
     await screen.findByRole('status')
-    expect(base.incidentes.find((i) => i.numero === 'INC-0008')!.prioridad).toBe('BAJA')
+    expect(base.incidentes.find((i) => i.numero === 'INC-0009')!.prioridad).toBe('BAJA')
   })
 
   it('pasoDonde_sinCompletar_noAvanzaYMarcaLosCampos', async () => {
@@ -273,6 +274,49 @@ describe('registrar incidente (#40, en pasos #69)', () => {
     expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
   })
 
+  it('desdeElMapa_arrancaConLaInstalacionElegidaYLaMantieneEntrePasos', async () => {
+    // Como llega desde la ficha flotante del mapa (HU-11): la instalación en el estado.
+    const { router } = renderizarRuta('/')
+    const instalacion = base.instalaciones[0]
+    await act(() =>
+      router.navigate('/incidentes/nuevo', {
+        state: {
+          instalacion: {
+            id: instalacion.id,
+            codigo: instalacion.codigo,
+            nombre: instalacion.nombre,
+            rutaZona: instalacion.rutaZona,
+            latitud: instalacion.latitud,
+            longitud: instalacion.longitud,
+          },
+        },
+      }),
+    )
+
+    await enPaso('Dónde')
+    expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Detección en el monitoreo'))
+    pulsar('Siguiente')
+    await enPaso('Qué pasó')
+
+    pulsar('Anterior')
+    await enPaso('Dónde')
+    expect(screen.getByText(INST_001, { selector: 'span' })).toBeInTheDocument()
+
+    pulsar('Siguiente')
+    await completarQuePaso()
+    await irAlResumen()
+    expect(filaDelResumen('Instalación')).toHaveTextContent(INST_001)
+  })
+
+  it('estadoDelHistorialAjeno_noRompeElRegistro', async () => {
+    const { router } = renderizarRuta('/')
+    await act(() => router.navigate('/incidentes/nuevo', { state: { mensaje: 'otra cosa' } }))
+
+    await enPaso('Dónde')
+    expect(await screen.findByLabelText('Instalación')).toHaveValue('')
+  })
+
   it('pasoSinCompletarLosAnteriores_vuelveAlPrimero', async () => {
     const { router } = renderizarRuta('/incidentes/nuevo?paso=3')
 
@@ -313,7 +357,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
 
     confirmar()
     await screen.findByRole('status')
-    const incidente = base.incidentes.find((i) => i.numero === 'INC-0008')!
+    const incidente = base.incidentes.find((i) => i.numero === 'INC-0009')!
     expect(incidente.descripcion).toBe('El semáforo quedó en amarillo intermitente.')
   })
 
@@ -396,7 +440,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
 
     await enPaso('Dónde')
     expect(screen.getByLabelText('Instalación')).toHaveValue('')
-    expect(base.incidentes.filter((i) => i.numero === 'INC-0009')).toHaveLength(0)
+    expect(base.incidentes.filter((i) => i.numero === 'INC-0010')).toHaveLength(0)
   })
 
   describe('mapa al costado (#70)', () => {
@@ -514,10 +558,10 @@ describe('registrar incidente (#40, en pasos #69)', () => {
       confirmar()
 
       expect(await screen.findByRole('status')).toHaveTextContent(
-        'Se generó la OT-0007 (incidente INC-0008)',
+        'Se generó la OT-0008 (incidente INC-0009)',
       )
       expect(screen.getByRole('status')).toHaveTextContent('Se adjuntaron 2 fotos.')
-      const incidente = base.incidentes.find((i) => i.numero === 'INC-0008')!
+      const incidente = base.incidentes.find((i) => i.numero === 'INC-0009')!
       expect(base.fotos.filter((f) => f.idIncidente === incidente.id)).toMatchObject([
         { nombreOriginal: 'reclamo.png', tipo: 'image/png' },
         { nombreOriginal: 'cruce.jpg', tipo: 'image/jpeg' },
@@ -590,7 +634,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
       await irAlResumen()
       confirmar()
 
-      expect(await screen.findByRole('status')).toHaveTextContent('Se generó la OT-0007')
+      expect(await screen.findByRole('status')).toHaveTextContent('Se generó la OT-0008')
       expect(screen.getByRole('alert')).toHaveTextContent(
         'El incidente quedó registrado, pero no se pudieron subir las fotos. «falsa.png» no es una imagen JPG, PNG ni WEBP.',
       )
@@ -619,7 +663,7 @@ describe('registrar incidente (#40, en pasos #69)', () => {
       pulsar('Reintentar subir las fotos')
 
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntaron 1 foto.')
+      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó 1 foto.')
       expect(fotosDelNuevoIncidente()).toHaveLength(1)
     })
 
@@ -642,6 +686,168 @@ describe('registrar incidente (#40, en pasos #69)', () => {
         'src',
         `/api/v1/incidentes/${orden.idIncidente}/fotos/1`,
       )
+    })
+  })
+
+  describe('video del incidente (#119)', () => {
+    const MP4 = [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]
+
+    function video(nombre = 'semaforo.mp4', tipo = 'video/mp4', bytes = MP4) {
+      return new File([new Uint8Array(bytes)], nombre, { type: tipo })
+    }
+
+    /** Elige el video y espera a que se termine de revisar. */
+    async function elegirVideo(archivo: File) {
+      fireEvent.change(screen.getByLabelText('Video (opcional)'), {
+        target: { files: [archivo] },
+      })
+      await waitFor(() =>
+        expect(screen.queryByText('Revisando el video...')).not.toBeInTheDocument(),
+      )
+    }
+
+    function videoDelNuevoIncidente() {
+      const incidente = base.incidentes.find((i) => i.numero === 'INC-0009')
+      return base.videos.filter((v) => v.idIncidente === incidente?.id)
+    }
+
+    beforeEach(() => {
+      vi.mocked(leerDuracionVideo).mockReset().mockResolvedValue(42)
+    })
+
+    it('video_seVeEnElResumenYSeSubeAlConfirmar', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video())
+      expect(screen.getByText(/semaforo\.mp4/)).toHaveTextContent('42 s')
+
+      await irAlResumen()
+      expect(filaDelResumen('Video')).toHaveTextContent('semaforo.mp4')
+      expect(filaDelResumen('Video')).toHaveTextContent('42 s')
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toMatchObject([
+        { nombreOriginal: 'semaforo.mp4', tipo: 'video/mp4' },
+      ])
+    })
+
+    it('sinVideo_elResumenLoDiceYNoSeSubeNada', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completar()
+      expect(filaDelResumen('Video')).toHaveTextContent('Sin video')
+      confirmar()
+
+      expect(await screen.findByRole('status')).not.toHaveTextContent('Se adjuntó el video')
+      expect(videoDelNuevoIncidente()).toHaveLength(0)
+    })
+
+    it('masDe60s_seRechazaAlElegirConUnMensajeClaro', async () => {
+      vi.mocked(leerDuracionVideo).mockResolvedValue(75)
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('largo.mp4'))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '«largo.mp4» dura 1 min 15 s: el máximo es 60 segundos.',
+      )
+      expect(screen.getByLabelText('Video (opcional)')).toBeInTheDocument()
+    })
+
+    it('masDe50Mb_seRechazaAlElegir', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      const grande = video('grande.mp4')
+      Object.defineProperty(grande, 'size', { value: 50 * 1024 * 1024 + 1 })
+      await elegirVideo(grande)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('«grande.mp4» supera los 50 MB.')
+      expect(leerDuracionVideo).not.toHaveBeenCalled()
+    })
+
+    it('noEsVideo_seRechazaAlElegir', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('nota.txt', 'text/plain'))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '«nota.txt» no es un video MP4, MOV ni WEBM.',
+      )
+    })
+
+    it('sinDuracionLegible_seAceptaYSeSube', async () => {
+      // Por ejemplo, un MOV en HEVC en Chrome: el navegador no lee la metadata.
+      vi.mocked(leerDuracionVideo).mockResolvedValue(null)
+      const MOV = [0, 0, 0, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74, 0x20, 0x20]
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video('iphone.mov', 'video/quicktime', MOV))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toMatchObject([{ tipo: 'video/quicktime' }])
+    })
+
+    it('quitar_permiteElegirOtro', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await elegirVideo(video('uno.mp4'))
+
+      pulsar('Quitar uno.mp4')
+
+      expect(screen.getByLabelText('Video (opcional)')).toBeInTheDocument()
+      expect(screen.queryByText(/uno\.mp4/)).not.toBeInTheDocument()
+    })
+
+    it('falloAlSubir_elIncidenteQuedaYSePuedeReintentar', async () => {
+      servidor.use(
+        http.post(
+          '/api/v1/incidentes/:id/video',
+          () => problema(503, 'no-encontrado', 'No disponible', 'El almacenamiento no responde.'),
+          { once: true },
+        ),
+      )
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      await elegirVideo(video())
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'El incidente quedó registrado, pero no se pudo subir el video. El almacenamiento no responde.',
+      )
+      expect(seRegistro()).toBe(true)
+      expect(videoDelNuevoIncidente()).toHaveLength(0)
+
+      pulsar('Reintentar subir el video')
+
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+      expect(screen.getByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(videoDelNuevoIncidente()).toHaveLength(1)
+    })
+
+    it('fallanLasFotosPeroNoElVideo_cadaUnoPorSuLado', async () => {
+      renderizarRuta('/incidentes/nuevo')
+      await completarDonde()
+      await completarQuePaso()
+      fireEvent.change(screen.getByLabelText('Fotos (opcional)'), {
+        target: {
+          files: [new File([new Uint8Array([0x68, 0x6f])], 'falsa.png', { type: 'image/png' })],
+        },
+      })
+      await elegirVideo(video())
+      await irAlResumen()
+      confirmar()
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Se adjuntó el video.')
+      expect(screen.getByRole('alert')).toHaveTextContent('no se pudieron subir las fotos')
+      expect(screen.queryByRole('button', { name: 'Reintentar subir el video' })).toBeNull()
     })
   })
 })

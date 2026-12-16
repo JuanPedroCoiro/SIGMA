@@ -1,0 +1,323 @@
+/* Pantalla del mapa (HU-11, PoC #48). Los paneles translúcidos son solo de esta pantalla:
+   tablas y formularios siguen con fondo sólido. */
+
+/* A pantalla completa: sin el margen del contenido del layout. */
+.layout-contenido:has(> .mapa-pagina) {
+  padding: 0;
+}
+
+.mapa-pagina {
+  --panel-fondo: color-mix(in srgb, var(--superficie) 72%, transparent);
+  --panel-borde: color-mix(in srgb, var(--borde) 60%, transparent);
+
+  position: relative;
+  /* Los panes de Leaflet usan z-index altos: así no tapan el menú del celular. */
+  isolation: isolate;
+  height: calc(100svh - var(--alto-encabezado));
+}
+
+.mapa-pagina .mapa-instalaciones.mapa-pagina-mapa {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Vidrio esmerilado: el desenfoque y la saturación bajan el ruido de la foto satelital detrás
+   del texto, que va en el color más fuerte del tema. */
+.mapa-panel-flotante,
+.mapa-pagina .mapa-instalaciones .leaflet-control-attribution,
+.mapa-pagina .mapa-instalaciones .leaflet-bar a {
+  color: var(--texto-fuerte);
+  background: var(--panel-fondo);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.mapa-panel-flotante {
+  position: absolute;
+  /* Sobre los controles de Leaflet (1000). */
+  z-index: 1001;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--panel-borde);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.2);
+}
+
+.mapa-panel-capas {
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.mapa-panel-aviso {
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 1.5rem);
+}
+
+.selector-capa {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.selector-capa legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.selector-capa label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* Área de toque cómoda en el celular. */
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+/* --- Capas: en la computadora, siempre abiertas; el botón es solo del celular. --- */
+
+.mapa-capas-alternar {
+  display: none;
+}
+
+/* --- Leyenda y filtros (HU-11) --- */
+
+.mapa-leyenda {
+  bottom: 1.5rem;
+  left: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.5rem);
+}
+
+.mapa-leyenda-zona {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+
+.mapa-leyenda-zona select {
+  min-height: 2rem;
+  font-weight: normal;
+}
+
+.mapa-leyenda-colores {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapa-leyenda-color {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 0.25rem;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mapa-leyenda-color:hover {
+  background: var(--acento-fondo);
+}
+
+/* Oculto: tachado y atenuado, no solo un color menos. */
+.mapa-leyenda-color[aria-pressed='false'] {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.mapa-leyenda-muestra {
+  display: inline-block;
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: 0.375rem;
+  border: 2px solid var(--superficie);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--panel-borde);
+  vertical-align: -0.125rem;
+}
+
+.mapa-leyenda-color .mapa-leyenda-muestra {
+  margin-right: 0;
+}
+
+.mapa-leyenda-muestra-rojo {
+  background: var(--mapa-rojo);
+}
+
+.mapa-leyenda-muestra-amarillo {
+  background: var(--mapa-amarillo);
+}
+
+.mapa-leyenda-muestra-gris {
+  background: var(--mapa-gris);
+}
+
+.mapa-leyenda-muestra-verde {
+  background: var(--mapa-verde);
+}
+
+/* --- Ficha flotante (HU-11): panel a la izquierda; en el celular, hoja inferior. --- */
+
+.mapa-ficha {
+  top: 0.75rem;
+  left: 3.5rem;
+  width: min(22rem, calc(100% - 5rem));
+  max-height: calc(100% - 1.5rem);
+  overflow-y: auto;
+}
+
+.mapa-ficha-encabezado {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mapa-ficha h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.mapa-ficha-cerrar {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: -0.375rem -0.5rem 0 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mapa-ficha-cerrar:hover {
+  background: var(--acento-fondo);
+}
+
+.mapa-ficha-datos {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0.75rem 0;
+}
+
+.mapa-ficha-datos div {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: 0.5rem;
+}
+
+.mapa-ficha-datos dt {
+  color: var(--texto-suave);
+}
+
+.mapa-ficha-datos dd {
+  margin: 0;
+}
+
+.mapa-ficha-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.mapa-ficha-acciones a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .mapa-panel-capas {
+    padding: 0.25rem;
+  }
+
+  .mapa-capas-alternar {
+    display: block;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 0;
+    color: inherit;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mapa-panel-capas:not(.mapa-panel-capas-abierto) .mapa-capas-contenido {
+    display: none;
+  }
+
+  .mapa-panel-capas-abierto .mapa-capas-contenido {
+    padding: 0.25rem 0.5rem 0.5rem;
+  }
+
+  /* Compacta: los colores en una fila que se desplaza de costado, sin tapar el mapa. */
+  .mapa-leyenda {
+    right: 0.75rem;
+    bottom: 1.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .mapa-leyenda-zona {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+
+  .mapa-leyenda-colores {
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    overflow-x: auto;
+  }
+
+  /* Hoja inferior: sobre la leyenda, con su propio scroll, dejando a la vista la atribución. */
+  .mapa-ficha {
+    top: auto;
+    right: 0;
+    bottom: 1.25rem;
+    left: 0;
+    width: auto;
+    max-height: 45svh;
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
+
+  .mapa-ficha-datos div {
+    grid-template-columns: 8rem 1fr;
+  }
+}
+
+.mapa-pagina .mapa-instalaciones .leaflet-bar a {
+  border-bottom-color: var(--panel-borde);
+}
+
+.mapa-pagina .mapa-instalaciones .leaflet-bar {
+  border-color: var(--panel-borde);
+}
+
+/* Navegadores sin backdrop-filter: casi opaco, para que el texto se siga leyendo. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mapa-pagina {
+    --panel-fondo: color-mix(in srgb, var(--superficie) 94%, transparent);
+  }
+}

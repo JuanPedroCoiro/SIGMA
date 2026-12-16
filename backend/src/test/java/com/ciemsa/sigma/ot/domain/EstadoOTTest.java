@@ -42,8 +42,10 @@ class EstadoOTTest {
     PAUSAR(ot -> ot.pausar(MotivoPausa.CLIMA, null, USUARIO, AHORA)),
     REANUDAR(ot -> ot.reanudar(USUARIO, AHORA)),
     CERRAR(ot -> ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), AHORA)),
-    VALIDAR(ot -> ot.validar(AHORA)),
+    VALIDAR(ot -> ot.validar("Sin enlace", AHORA)),
     OBSERVAR(ot -> ot.observar("Falta la foto del después", AHORA)),
+    VERIFICAR_COMUNICA(ot -> ot.verificar(ResultadoVerificacion.COMUNICA, null, AHORA)),
+    VERIFICAR_NO_COMUNICA(ot -> ot.verificar(ResultadoVerificacion.NO_COMUNICA, null, AHORA)),
     TOMAR(ot -> ot.tomar(OTRA_CUADRILLA, FECHA, AHORA)),
     ANULAR(ot -> ot.anular("Duplicada", USUARIO, AHORA));
 
@@ -82,7 +84,11 @@ class EstadoOTTest {
           EN_PAUSA,
           Map.of(Operacion.REANUDAR, EN_PROCESO),
           CERRADA_TECNICA,
-          Map.of(Operacion.VALIDAR, VALIDADA, Operacion.OBSERVAR, ASIGNADA),
+          Map.of(
+              Operacion.VALIDAR, VALIDADA,
+              Operacion.OBSERVAR, ASIGNADA,
+              Operacion.VERIFICAR_COMUNICA, CERRADA_TECNICA,
+              Operacion.VERIFICAR_NO_COMUNICA, ASIGNADA),
           VALIDADA,
           Map.of(),
           ANULADA,
@@ -187,7 +193,7 @@ class EstadoOTTest {
   void validar_cerradaTecnica_guardaLaFechaDeValidacion() {
     OrdenTrabajo ot = otEn(CERRADA_TECNICA);
 
-    ot.validar(AHORA);
+    ot.validar("Sin enlace", AHORA);
 
     assertThat(ot.getEstado()).isEqualTo(VALIDADA);
     assertThat(ot.getValidadaEn()).isEqualTo(AHORA);
@@ -285,7 +291,7 @@ class EstadoOTTest {
         ot.asignar(CUADRILLA, FECHA, AHORA);
         ot.iniciar(AHORA);
         ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), AHORA);
-        ot.validar(AHORA);
+        ot.validar("Sin enlace", AHORA);
       }
       case ANULADA -> ot.anular("Duplicada", USUARIO, AHORA);
     }

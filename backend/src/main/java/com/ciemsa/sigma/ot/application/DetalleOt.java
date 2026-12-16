@@ -17,7 +17,9 @@ import java.util.Map;
  * es preventiva. {@code nombresUsuarios} tiene los nombres de quienes pausaron y reanudaron, por
  * id. {@code tramos}: qué cuadrilla tuvo la OT y cuándo (HU-20), del más viejo al más nuevo. {@code
  * fotosFaltantes}: si está cerrada técnicamente, los momentos obligatorios sin foto en el último
- * cierre (HU-09, CU-5 3a); vacía en cualquier otro estado.
+ * cierre (HU-09, CU-5 3a); vacía en cualquier otro estado. {@code puedeOperar}: si el usuario
+ * actual pasa el control de cuadrilla de las acciones sobre la OT ({@link AccesoOt#puedeOperar}),
+ * sin mirar el estado (#112).
  */
 public record DetalleOt(
     OrdenTrabajo ordenTrabajo,
@@ -29,7 +31,8 @@ public record DetalleOt(
     Incidente incidente,
     Map<Long, String> nombresUsuarios,
     List<Tramo> tramos,
-    List<MomentoFoto> fotosFaltantes) {
+    List<MomentoFoto> fotosFaltantes,
+    boolean puedeOperar) {
 
   public record Instalacion(Long id, String codigo, String nombre) {}
 

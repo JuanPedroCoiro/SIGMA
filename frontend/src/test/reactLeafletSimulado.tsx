@@ -4,7 +4,8 @@ import { vi } from 'vitest'
 
 // react-leaflet simulado para jsdom (#70): sin Leaflet real ni teselas. Lo registra setup.ts
 // para todos los tests. Cada marcador es un botón con el texto de su Tooltip y la clase de su
-// pathOptions, así los tests lo pueden pulsar y ver si está resaltado.
+// pathOptions, así los tests lo pueden pulsar y ver si está resaltado. Cada capa de teselas deja
+// su url en un elemento oculto, para ver qué capa base se carga (#48).
 
 /** Lo que el mapa le pide a Leaflet; se limpia después de cada test. */
 export const mapaSimulado = {
@@ -23,8 +24,12 @@ export function MapContainer({
   return <div className={className}>{children}</div>
 }
 
-export function TileLayer() {
-  return null
+export function TileLayer({ url }: { url: string }) {
+  return (
+    <span hidden data-testid="tesela">
+      {url}
+    </span>
+  )
 }
 
 export function CircleMarker({

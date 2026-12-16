@@ -92,7 +92,7 @@ class MiCuadrillaControllerTest {
     norte = guardarCuadrilla("Cuadrilla Cambio Norte");
     sur = guardarCuadrilla("Cuadrilla Cambio Sur");
     inactiva = guardarCuadrilla("Cuadrilla Cambio Inactiva");
-    inactiva.desactivar(0);
+    inactiva.desactivar(0, 0);
     cuadrillaRepository.save(inactiva);
     operador =
         enSesion(guardarUsuario("Operador", "operador.cambio@ciemsa.com", Rol.OPERADOR, null));

@@ -7,8 +7,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * El detalle de una OT (#39, #57): quién la puede ver lo decide {@link AccesoOt#buscar} (un
- * técnico, las de su cuadrilla y las terminadas). Antes estaba en PausaOtService (#127).
+ * El detalle de una OT (#39, #57): quién la puede ver lo decide {@link AccesoOt#buscar} (desde
+ * #112, un técnico ve cualquiera, en solo lectura; {@code puedeOperar} dice si la puede operar).
+ * Antes estaba en PausaOtService (#127).
  */
 @Service
 @RequiredArgsConstructor

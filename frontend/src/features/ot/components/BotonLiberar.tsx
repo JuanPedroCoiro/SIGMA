@@ -29,7 +29,8 @@ export function BotonLiberar({ orden }: Props) {
       })
     } catch (e) {
       setConfirmando(false)
-      setError(mensajeErrorEjecucion(e).mensaje)
+      // El diálogo se cierra: no hay «Reintentar», se vuelve a tocar «Liberar OT» (#147).
+      setError(mensajeErrorEjecucion(e, 'Volvé a tocar «Liberar OT» cuando tengas señal.').mensaje)
     }
   }
 

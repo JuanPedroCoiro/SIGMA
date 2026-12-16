@@ -4,6 +4,7 @@ import { Paginacion } from '../../../shared/components/Paginacion'
 import { usePaginado } from '../../../shared/hooks/usePaginado'
 import { formatearFechaHoraMontevideo } from '../../../shared/lib/fechas'
 import { FotosDelIncidente } from '../../ot/components/FotosIncidente'
+import { VideoDelIncidente } from '../../ot/components/VideoIncidente'
 import { FotosDeLaIntervencion } from '../../ot/components/FotosIntervencion'
 import { textoCantidadFotos } from '../../ot/fotos'
 import { ETIQUETA_PRIORIDAD } from '../../ot/types'
@@ -131,33 +132,40 @@ function Entrada({ entrada }: { entrada: EntradaHistorial }) {
 }
 
 /**
- * Cuántas fotos tiene la entrada (del incidente y del cierre) y un botón para verlas. Se piden
- * recién al abrirlas: la página del historial no hace un pedido por entrada. Quien ve la entrada
- * puede verlas (el backend lo controla); en el historial no se agregan.
+ * Cuántas fotos tiene la entrada (del incidente y del cierre), si el incidente tiene video, y un
+ * botón para verlos. Se piden recién al abrir el panel: la página del historial no hace un pedido
+ * por entrada. Quien ve la entrada puede verlos (el backend lo controla); en el historial no se
+ * agregan.
  */
 function FotosDeLaEntrada({ entrada }: { entrada: EntradaHistorial }) {
   const [abiertas, setAbiertas] = useState(false)
   const idFotos = useId()
-  const { fotosIncidente, fotosCierre, incidente } = entrada
-  if (fotosIncidente === 0 && fotosCierre === 0) return null
+  const { fotosIncidente, fotosCierre, tieneVideo, incidente } = entrada
+  const hayFotos = fotosIncidente > 0 || fotosCierre > 0
+  if (!hayFotos && !tieneVideo) return null
 
+  // El mismo término en la cantidad, el botón y su nombre accesible.
+  const que = hayFotos && tieneVideo ? 'fotos y video' : hayFotos ? 'fotos' : 'video'
   const partes = [
     fotosIncidente > 0 && `${textoCantidadFotos(fotosIncidente)} del incidente`,
     fotosCierre > 0 && `${textoCantidadFotos(fotosCierre)} del cierre`,
+    tieneVideo && '1 video del incidente',
   ].filter(Boolean)
   return (
     <div className="historial-fotos">
-      <p className="historial-fotos-cantidad">Fotos: {partes.join(' · ')}</p>
+      <p className="historial-fotos-cantidad">
+        {que.charAt(0).toUpperCase() + que.slice(1)}: {partes.join(' · ')}
+      </p>
       <button
         type="button"
         className="boton boton-secundario"
         aria-expanded={abiertas}
         aria-controls={idFotos}
         // El número distingue los botones de cada entrada para los lectores de pantalla.
-        aria-label={`${abiertas ? 'Ocultar' : 'Ver'} fotos de ${entrada.numero}`}
+        aria-label={`${abiertas ? 'Ocultar' : 'Ver'} ${que} de ${entrada.numero}`}
         onClick={() => setAbiertas((antes) => !antes)}
       >
-        {abiertas ? 'Ocultar fotos' : 'Ver fotos'}
+        {abiertas ? `Ocultar ${que}` : `Ver ${que}`}
       </button>
       {abiertas && (
         <div id={idFotos}>
@@ -165,6 +173,15 @@ function FotosDeLaEntrada({ entrada }: { entrada: EntradaHistorial }) {
             <FotosDelIncidente
               idIncidente={incidente.id}
               titulo="Fotos del incidente"
+              permitirAgregar={false}
+            />
+          )}
+          {/* El video (#119) se pide a su endpoint solo si la entrada dice que tiene
+              (tieneVideo). */}
+          {incidente && tieneVideo && (
+            <VideoDelIncidente
+              idIncidente={incidente.id}
+              titulo="Video del incidente"
               permitirAgregar={false}
             />
           )}

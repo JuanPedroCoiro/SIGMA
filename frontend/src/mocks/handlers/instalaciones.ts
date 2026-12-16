@@ -112,8 +112,8 @@ async function textoDelArchivo(request: Request) {
   return parte.slice(parte.indexOf('\r\n\r\n') + 4).replace(/\r\n$/, '')
 }
 
-/** Como EstadoOT.EN_CURSO. */
-const EN_CURSO = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
+/** Como EstadoOT.EN_CURSO. También lo usa el mapa (handlers/mapa.ts). */
+export const EN_CURSO = ['PENDIENTE', 'ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 
 /** La simulada sin reglas de SLA es de otro organismo; las demás, de MTOP. */
 function organismoDe(instalacion: InstalacionSimulada) {
@@ -183,6 +183,10 @@ function cantidadFotosIncidente(idIncidente: number | null) {
   return idIncidente === null ? 0 : base.fotos.filter((f) => f.idIncidente === idIncidente).length
 }
 
+function tieneVideo(idIncidente: number | null) {
+  return idIncidente !== null && base.videos.some((v) => v.idIncidente === idIncidente)
+}
+
 /** Las entradas del historial de la instalación, de lo más nuevo a lo más viejo (HU-10). */
 function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHistorial[] {
   const ordenes: EntradaHistorial[] = base.ordenes
@@ -212,7 +216,8 @@ function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHi
         causa: null,
         fotosIncidente: cantidadFotosIncidente(o.idIncidente),
         fotosCierre: base.fotosCierre.filter((f) => f.idOrdenTrabajo === o.id).length,
-        puedeVerDetalle: puedeVerOrden(usuario, o),
+        tieneVideo: tieneVideo(o.idIncidente),
+        puedeVerDetalle: puedeVerOrden(usuario),
       }
     })
   const incidentes: EntradaHistorial[] = base.incidentes
@@ -230,6 +235,7 @@ function historialDe(idInstalacion: number, usuario: UsuarioSimulado): EntradaHi
       causa: i.causa,
       fotosIncidente: cantidadFotosIncidente(i.id),
       fotosCierre: 0,
+      tieneVideo: tieneVideo(i.id),
       puedeVerDetalle: false,
     }))
   // A igual fecha, las OTs antes que los incidentes y la más nueva primero, como el backend.
@@ -272,8 +278,8 @@ export const handlersInstalaciones = [
     })
   }),
 
-  // Ficha (HU-10): todos los roles, también las inactivas. Un técnico solo puede abrir las OTs en
-  // curso de su cuadrilla, como AccesoOt.
+  // Ficha (HU-10): todos los roles, también las inactivas. puedeVerDetalle sale de puedeVerOrden,
+  // como AccesoOt.puedeVer (desde #112, el técnico abre cualquier OT).
   http.get('/api/v1/instalaciones/:id/ficha', ({ params }) => {
     const usuario = usuarioEnSesion()
     if (!usuario) return sinSesion()
@@ -287,7 +293,6 @@ export const handlersInstalaciones = [
         `No existe la instalación ${String(params.id)}.`,
       )
     }
-    const puedeVer = (o: OrdenSimulada) => puedeVerOrden(usuario, o)
     const ficha: FichaInstalacion = {
       id: instalacion.id,
       codigo: instalacion.codigo,
@@ -302,7 +307,7 @@ export const handlersInstalaciones = [
       ordenesEnCurso: base.ordenes
         .filter((o) => o.idInstalacion === instalacion.id && EN_CURSO.includes(o.estado))
         .sort(porVencimiento)
-        .map((o) => enCurso(o, puedeVer(o))),
+        .map((o) => enCurso(o, puedeVerOrden(usuario))),
     }
     return HttpResponse.json(ficha)
   }),

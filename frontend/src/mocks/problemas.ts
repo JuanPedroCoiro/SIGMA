@@ -8,6 +8,9 @@ type Tipo =
   | 'no-encontrado'
   | 'foto-invalida'
   | 'demasiadas-fotos'
+  | 'video-invalido'
+  | 'video-ya-cargado'
+  | 'verificacion-no-aplica'
 
 /** ProblemDetail como el que arma el backend, con el `type` acordado. */
 export function problema(
