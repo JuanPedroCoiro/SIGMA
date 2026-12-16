@@ -547,6 +547,74 @@ class OrdenTrabajoTest {
         .isInstanceOf(VerificacionFaltanteException.class);
   }
 
+  // --- Verificación solo en las de monitoreo (#167) ---
+
+  @Test
+  void requiereVerificacion_soloLaDeUnIncidenteDeMonitoreo() {
+    assertThat(cerrada().requiereVerificacion()).isTrue();
+    assertThat(cerrada(OrigenIncidente.RECLAMO_ORGANISMO).requiereVerificacion()).isFalse();
+    assertThat(preventivaCerrada().requiereVerificacion()).isFalse();
+  }
+
+  @Test
+  void requiereVerificacion_porOrigen_soloMonitoreo() {
+    assertThat(OrdenTrabajo.requiereVerificacion(OrigenIncidente.MONITOREO)).isTrue();
+    assertThat(OrdenTrabajo.requiereVerificacion(OrigenIncidente.RECLAMO_ORGANISMO)).isFalse();
+    assertThat(OrdenTrabajo.requiereVerificacion(null)).isFalse();
+  }
+
+  @Test
+  void validar_reclamoSinVerificacionNiMotivo_quedaValidadaSinEventoDeVerificacion() {
+    assertValidaSinVerificacion(cerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void validar_preventivaSinVerificacionNiMotivo_quedaValidadaSinEventoDeVerificacion() {
+    assertValidaSinVerificacion(preventivaCerrada());
+  }
+
+  @Test
+  void verificar_reclamo_lanzaVerificacionNoAplicaYNoCambia() {
+    assertVerificarNoAplica(cerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void verificar_preventiva_lanzaVerificacionNoAplicaYNoCambia() {
+    assertVerificarNoAplica(preventivaCerrada());
+  }
+
+  /** Sin verificación no pide el motivo, lo ignora si viene y no publica SIN_VERIFICAR. */
+  private static void assertValidaSinVerificacion(OrdenTrabajo ot) {
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+    Instant validada = INICIO.plusSeconds(120);
+
+    ot.validar("No hacía falta", validada);
+
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.VALIDADA);
+    assertThat(ot.getValidadaEn()).isEqualTo(validada);
+    assertThat(ot.getMotivoSinVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L))
+        .containsExactly(
+            new EstadoOrdenCambiado(
+                99L, EstadoOT.CERRADA_TECNICA, EstadoOT.VALIDADA, 1L, validada));
+  }
+
+  private static void assertVerificarNoAplica(OrdenTrabajo ot) {
+    ReflectionTestUtils.setField(ot, "id", 99L);
+    ot.extraerEventos(USUARIO);
+
+    for (ResultadoVerificacion resultado : ResultadoVerificacion.values()) {
+      assertThatThrownBy(() -> ot.verificar(resultado, null, INICIO.plusSeconds(120)))
+          .isInstanceOf(VerificacionNoAplicaException.class)
+          .extracting("tipo")
+          .isEqualTo("verificacion-no-aplica");
+    }
+    assertThat(ot.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(ot.getResultadoVerificacion()).isNull();
+    assertThat(ot.extraerEventos(1L)).isEmpty();
+  }
+
   @Test
   void cerradaEnPlazo_justoEnElLimite_cumple() {
     OrdenTrabajo ot = correctiva(ReglaSLA.crear(1L, Prioridad.ALTA, 2, 8));
@@ -646,15 +714,35 @@ class OrdenTrabajoTest {
     return ot;
   }
 
-  /** En proceso con la cuadrilla 7 y cerrada técnicamente un minuto después del inicio. */
+  /**
+   * De un incidente de monitoreo, en proceso con la cuadrilla 7 y cerrada técnicamente un minuto
+   * después del inicio.
+   */
   private static OrdenTrabajo cerrada() {
-    OrdenTrabajo ot = enProceso();
+    return cerrada(OrigenIncidente.MONITOREO);
+  }
+
+  private static OrdenTrabajo cerrada(OrigenIncidente origen) {
+    return cerrar(correctiva(origen, null));
+  }
+
+  private static OrdenTrabajo preventivaCerrada() {
+    return cerrar(OrdenTrabajo.preventiva(10L, "Mantenimiento preventivo", FECHA, INICIO));
+  }
+
+  private static OrdenTrabajo cerrar(OrdenTrabajo ot) {
+    ot.asignar(7L, FECHA, INICIO);
+    ot.iniciar(INICIO);
     ot.cerrarTecnicamente(CIERRE, UUID.randomUUID(), INICIO.plusSeconds(60));
     return ot;
   }
 
   private static OrdenTrabajo correctiva(ReglaSLA regla) {
-    return Incidente.registrar(10L, OrigenIncidente.MONITOREO, 2L, Prioridad.ALTA, "Apagado", 3L)
+    return correctiva(OrigenIncidente.MONITOREO, regla);
+  }
+
+  private static OrdenTrabajo correctiva(OrigenIncidente origen, ReglaSLA regla) {
+    return Incidente.registrar(10L, origen, 2L, Prioridad.ALTA, "Apagado", 3L)
         .generarOrdenCorrectiva(INICIO, regla);
   }
 

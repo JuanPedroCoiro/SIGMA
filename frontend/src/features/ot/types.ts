@@ -105,6 +105,11 @@ export type OrdenTrabajoDetalle = {
   /** La última observación de la Jefatura (HU-09, CU-5 4a); null si nunca se observó. */
   observacion: Observacion | null
   /**
+   * Si lleva la verificación remota (HU-09, CU-5 3b, #167): solo las OTs de incidentes detectados por
+   * monitoreo. Las de reclamos y las preventivas se validan sin ella.
+   */
+  requiereVerificacion: boolean
+  /**
    * La verificación remota del último cierre (HU-09, CU-5 3b); null si no se verificó. Al volver a
    * cerrarse se borra.
    */

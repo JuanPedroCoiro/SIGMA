@@ -21,7 +21,10 @@ import {
 import './AccionesPausa.css'
 
 type Props = {
-  orden: Pick<OrdenTrabajoDetalle, 'id' | 'numero' | 'estado' | 'fotosFaltantes' | 'verificacion'>
+  orden: Pick<
+    OrdenTrabajoDetalle,
+    'id' | 'numero' | 'estado' | 'fotosFaltantes' | 'requiereVerificacion' | 'verificacion'
+  >
 }
 
 /** «la foto Antes y la foto Después». */
@@ -32,8 +35,9 @@ function textoFaltantes(momentos: readonly MomentoFoto[]) {
 /**
  * «Validar» y «Observar» (HU-09, CU-5): solo la Jefatura y con la OT cerrada técnicamente; si no,
  * no muestra nada. Validar pide confirmación (es irreversible); si al cierre le falta la foto Antes
- * o la Después, la confirmación lo advierte (3a) y se valida igual. Si el Operador no verificó que
- * el cruce comunica, la confirmación pide por qué se valida igual (3b). Observar pide el motivo,
+ * o la Después, la confirmación lo advierte (3a) y se valida igual. Si la OT lleva la verificación
+ * remota (las de incidentes de monitoreo, #167) y el Operador no verificó que el cruce comunica, la
+ * confirmación pide por qué se valida igual (3b). Observar pide el motivo,
  * que la cuadrilla ve en «Mis OTs» (4a).
  */
 export function AccionesValidacion({ orden }: Props) {
@@ -53,8 +57,8 @@ export function AccionesValidacion({ orden }: Props) {
   if (!esJefatura || orden.estado !== 'CERRADA_TECNICA') return null
 
   const faltantes = faltantesDelServidor ?? orden.fotosFaltantes
-  const verificada = orden.verificacion?.resultado === 'COMUNICA'
-  const pideMotivo = !verificada || sinVerificacionDelServidor
+  const sinVerificar = orden.requiereVerificacion && orden.verificacion?.resultado !== 'COMUNICA'
+  const pideMotivo = sinVerificar || sinVerificacionDelServidor
 
   function cerrarConfirmacion() {
     setConfirmando(false)
@@ -107,7 +111,7 @@ export function AccionesValidacion({ orden }: Props) {
           Al cierre le falta {textoFaltantes(orden.fotosFaltantes)}.
         </p>
       )}
-      {!verificada && (
+      {sinVerificar && (
         <p className="alerta alerta-aviso" role="status">
           Nadie verificó todavía que el cruce comunique.
         </p>

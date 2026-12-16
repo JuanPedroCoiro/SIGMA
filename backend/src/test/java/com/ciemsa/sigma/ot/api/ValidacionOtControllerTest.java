@@ -488,6 +488,60 @@ class ValidacionOtControllerTest {
         .andExpect(jsonPath("$.motivoSinVerificacion").value(nullValue()));
   }
 
+  // --- Verificación solo en las de monitoreo (#167) ---
+
+  @Test
+  void detalle_requiereVerificacionSoloLaDeMonitoreo() throws Exception {
+    detalle(guardarCerrada(Duration.ofHours(1)))
+        .andExpect(jsonPath("$.requiereVerificacion").value(true));
+    detalle(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO))
+        .andExpect(jsonPath("$.requiereVerificacion").value(false));
+    detalle(guardarPreventivaCerrada()).andExpect(jsonPath("$.requiereVerificacion").value(false));
+  }
+
+  @Test
+  void validar_reclamoSinMotivo_quedaValidadaSinSinVerificarEnLaBitacora() throws Exception {
+    assertValidaSinMotivo(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void validar_preventivaSinMotivo_quedaValidadaSinSinVerificarEnLaBitacora() throws Exception {
+    assertValidaSinMotivo(guardarPreventivaCerrada());
+  }
+
+  @Test
+  void verificar_reclamo_409VerificacionNoAplicaYNoCambia() throws Exception {
+    assertVerificarNoAplica(guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO));
+  }
+
+  @Test
+  void verificar_preventiva_409VerificacionNoAplicaYNoCambia() throws Exception {
+    assertVerificarNoAplica(guardarPreventivaCerrada());
+  }
+
+  private void assertValidaSinMotivo(OrdenTrabajo ot) throws Exception {
+    validar(jefatura, ot, "{\"aceptarSinFotos\": true}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.estado").value("VALIDADA"))
+        .andExpect(jsonPath("$.motivoSinVerificacion").value(nullValue()));
+
+    assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
+  }
+
+  private void assertVerificarNoAplica(OrdenTrabajo ot) throws Exception {
+    for (String resultado : List.of("COMUNICA", "NO_COMUNICA")) {
+      verificar(operador, ot, resultado, null)
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.type").value("/errores/verificacion-no-aplica"))
+          .andExpect(jsonPath("$.detail").isNotEmpty());
+    }
+
+    OrdenTrabajo guardada = ordenTrabajoRepository.findById(ot.getId()).orElseThrow();
+    assertThat(guardada.getEstado()).isEqualTo(EstadoOT.CERRADA_TECNICA);
+    assertThat(guardada.getResultadoVerificacion()).isNull();
+    assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
+  }
+
   // --- Permisos ---
 
   @Test
@@ -511,6 +565,56 @@ class ValidacionOtControllerTest {
 
     assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
     assertThat(bitacora(ot, "VERIFICACION")).isEmpty();
+  }
+
+  /** Como en CP-CU5-06: el rol se controla antes que el cuerpo (#167). */
+  @Test
+  void otroRolConCuerpoInvalido_403AntesQue400() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+    String motivoLargo = "{\"motivoSinVerificacion\": \"%s\"}".formatted("x".repeat(501));
+
+    for (UsuarioAutenticado quien : List.of(operador, tecnicoNorte)) {
+      validar(quien, ot, motivoLargo)
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+      observar(quien, ot, "")
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+    }
+    mvc.perform(
+            post(ORDENES + "/" + ot.getId() + "/verificacion")
+                .with(user(tecnicoNorte))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.type").value("/errores/sin-permiso"));
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
+  }
+
+  /** La regla del filtro (#167) no bloquea a quien tiene permiso: con cuerpo inválido, 400. */
+  @Test
+  void conPermisoYCuerpoInvalido_400() throws Exception {
+    OrdenTrabajo ot = guardarCerrada(Duration.ofHours(1));
+    String motivoLargo = "{\"motivoSinVerificacion\": \"%s\"}".formatted("x".repeat(501));
+
+    validar(jefatura, ot, motivoLargo)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/validacion"));
+    observar(jefatura, ot, "")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/validacion"));
+    for (UsuarioAutenticado quien : List.of(operador, jefatura)) {
+      mvc.perform(
+              post(ORDENES + "/" + ot.getId() + "/verificacion")
+                  .with(user(quien))
+                  .with(csrf())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{}"))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.type").value("/errores/validacion"));
+    }
+    assertThat(estadoEnLaBase(ot)).isEqualTo(EstadoOT.CERRADA_TECNICA);
   }
 
   // --- Auxiliares ---
@@ -590,18 +694,35 @@ class ValidacionOtControllerTest {
   /** Cerrada técnicamente hace {@code haceCuanto}, dentro del plazo MEDIA de MTOP. */
   private OrdenTrabajo guardarCerrada(Duration haceCuanto) {
     Instant cerrada = Instant.now().minus(haceCuanto).truncatedTo(ChronoUnit.MICROS);
-    return guardarOt(cerrada.minus(Duration.ofHours(1)), cerrada);
+    return guardarOt(OrigenIncidente.MONITOREO, cerrada.minus(Duration.ofHours(1)), cerrada);
+  }
+
+  /** De un incidente con ese origen, cerrada técnicamente hace una hora. */
+  private OrdenTrabajo guardarCerrada(OrigenIncidente origen) {
+    Instant cerrada = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MICROS);
+    return guardarOt(origen, cerrada.minus(Duration.ofHours(1)), cerrada);
+  }
+
+  /** Preventiva (sin incidente) asignada a Norte, iniciada y cerrada técnicamente. */
+  private OrdenTrabajo guardarPreventivaCerrada() {
+    Instant desde = Instant.now().minus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
+    OrdenTrabajo nueva =
+        OrdenTrabajo.preventiva(idInstalacion, "Limpieza del gabinete", LocalDate.now(), desde);
+    nueva.asignar(norte.getId(), LocalDate.now(), desde);
+    nueva.iniciar(desde.plusSeconds(60));
+    nueva.cerrarTecnicamente(CIERRE, UUID.randomUUID(), desde.plus(Duration.ofHours(1)));
+    return ordenTrabajoRepository.save(nueva);
   }
 
   private OrdenTrabajo guardarEnProceso() {
-    return guardarOt(Instant.now().minus(Duration.ofHours(1)), null);
+    return guardarOt(OrigenIncidente.MONITOREO, Instant.now().minus(Duration.ofHours(1)), null);
   }
 
   /**
-   * OT correctiva MEDIA de MTOP generada en {@code generada}, asignada a Norte e iniciada; cerrada
-   * en {@code cerrada} si no es null.
+   * OT correctiva MEDIA de MTOP de un incidente con ese origen, generada en {@code generada},
+   * asignada a Norte e iniciada; cerrada en {@code cerrada} si no es null.
    */
-  private OrdenTrabajo guardarOt(Instant generada, Instant cerrada) {
+  private OrdenTrabajo guardarOt(OrigenIncidente origen, Instant generada, Instant cerrada) {
     Instant desde = generada.truncatedTo(ChronoUnit.MICROS);
     Long idCategoria =
         jdbc.queryForObject(
@@ -611,7 +732,7 @@ class ValidacionOtControllerTest {
         incidenteRepository.save(
             Incidente.registrar(
                 idInstalacion,
-                OrigenIncidente.MONITOREO,
+                origen,
                 idCategoria,
                 Prioridad.MEDIA,
                 "Lámpara roja quemada",
