@@ -355,8 +355,8 @@ public class OrdenTrabajo extends BaseEntity {
   }
 
   /**
-   * Solo desde Cerrada técnica (HU-09, CU-5). Sin una verificación «comunica», exige el motivo
-   * (3b); con ella, el motivo se ignora.
+   * Solo desde Cerrada técnica (HU-09, CU-5). Si {@link #requiereVerificacion()} y no hay una
+   * verificación «comunica», exige el motivo (3b); si no, el motivo se ignora.
    */
   public void validar(String motivoSinVerificacion, Instant ahora) {
     estado.validar(this, motivoSinVerificacion, ahora);
@@ -371,10 +371,33 @@ public class OrdenTrabajo extends BaseEntity {
     pendientes.add(new ObservacionPendiente(motivoObservacion, ahora));
   }
 
-  /** Solo desde Cerrada técnica (CU-5 3b). «No comunica» la devuelve a la misma cuadrilla. */
+  /**
+   * Solo desde Cerrada técnica (CU-5 3b) y si {@link #requiereVerificacion()}; si no, 409
+   * /errores/verificacion-no-aplica. «No comunica» la devuelve a la misma cuadrilla.
+   */
   public void verificar(ResultadoVerificacion resultado, String comentario, Instant ahora) {
+    if (!requiereVerificacion()) {
+      throw new VerificacionNoAplicaException();
+    }
     estado.verificar(this, resultado, comentario, ahora);
     pendientes.add(new VerificacionPendiente(resultado, comentarioVerificacion, ahora));
+  }
+
+  /**
+   * Si lleva verificación remota (CU-5 3b, #167): solo las OTs de incidentes detectados por
+   * monitoreo, porque los problemas de comunicación los ve el Operador desde el centro de
+   * monitoreo. Las de reclamos de un organismo y las preventivas (sin incidente) no la llevan.
+   */
+  public boolean requiereVerificacion() {
+    return requiereVerificacion(incidente == null ? null : incidente.getOrigen());
+  }
+
+  /**
+   * La misma regla a partir del origen del incidente (null si es preventiva), para el detalle, que
+   * ya lo trae de su consulta y no carga el incidente.
+   */
+  public static boolean requiereVerificacion(OrigenIncidente origenIncidente) {
+    return origenIncidente == OrigenIncidente.MONITOREO;
   }
 
   /**
@@ -535,7 +558,7 @@ public class OrdenTrabajo extends BaseEntity {
   }
 
   void registrarValidacion(String motivoSinVerificacion, Instant ahora) {
-    if (resultadoVerificacion == ResultadoVerificacion.COMUNICA) {
+    if (!requiereVerificacion() || resultadoVerificacion == ResultadoVerificacion.COMUNICA) {
       this.motivoSinVerificacion = null;
     } else if (motivoSinVerificacion == null || motivoSinVerificacion.isBlank()) {
       throw new VerificacionFaltanteException();

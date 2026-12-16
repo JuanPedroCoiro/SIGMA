@@ -120,6 +120,14 @@ export function estaVencida(orden: OrdenSimulada, ahora: number = Date.now()) {
   )
 }
 
+/**
+ * Como OrdenTrabajo.requiereVerificacion (#167): solo las OTs de incidentes detectados por
+ * monitoreo llevan la verificación remota.
+ */
+function requiereVerificacion(orden: OrdenSimulada) {
+  return incidenteDe(orden)?.origen === 'MONITOREO'
+}
+
 /** La OT como la devuelve OrdenTrabajoDetalle, con lo que se calcula al consultarla (#57). */
 function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
   const ahora = Date.now()
@@ -165,6 +173,7 @@ function respuesta(orden: OrdenSimulada): OrdenTrabajoDetalle {
     },
     cerradaEnPlazo: cumplePlazo(orden),
     observacion: orden.observacion ?? null,
+    requiereVerificacion: requiereVerificacion(orden),
     verificacion: orden.verificacion ?? null,
     motivoSinVerificacion: orden.motivoSinVerificacion ?? null,
     validadaEn: orden.validadaEn ?? null,
@@ -596,8 +605,8 @@ export const handlersOrdenes = [
   }),
 
   // HU-09 (CU-5): Cerrada técnica → Validada. 3a: sin la foto Antes o Después, 409 salvo que se
-  // confirme con aceptarSinFotos. 3b: sin una verificación «comunica», 409 salvo que venga
-  // motivoSinVerificacion (se ignora si la hay).
+  // confirme con aceptarSinFotos. 3b: si la OT la lleva (#167) y no hay una verificación
+  // «comunica», 409 salvo que venga motivoSinVerificacion (si no hace falta, se ignora).
   http.post('/api/v1/ordenes/:id/validar', async ({ params, request }) => {
     const { rechazo, orden } = ordenDeLaJefatura(params.id)
     if (rechazo) return rechazo
@@ -626,8 +635,8 @@ export const handlersOrdenes = [
         { momentosFaltantes: faltantes },
       )
     }
-    const verificada = orden.verificacion?.resultado === 'COMUNICA'
-    if (!verificada && !motivoSinVerificacion?.trim()) {
+    const sinVerificar = requiereVerificacion(orden) && orden.verificacion?.resultado !== 'COMUNICA'
+    if (sinVerificar && !motivoSinVerificacion?.trim()) {
       return problema(
         409,
         TIPOS_PROBLEMA.verificacionFaltante,
@@ -637,7 +646,7 @@ export const handlersOrdenes = [
     }
     orden.estado = 'VALIDADA'
     orden.validadaEn = new Date().toISOString()
-    orden.motivoSinVerificacion = verificada ? null : motivoSinVerificacion!.trim()
+    orden.motivoSinVerificacion = sinVerificar ? motivoSinVerificacion!.trim() : null
     guardarBase()
     return HttpResponse.json(respuesta(orden))
   }),
@@ -663,8 +672,9 @@ export const handlersOrdenes = [
     return HttpResponse.json(respuesta(orden))
   }),
 
-  // HU-09 (CU-5 3b), como VerificacionOtController: Operador o Jefatura, solo desde Cerrada
-  // técnica. «No comunica» vuelve a Asignada, a la misma cuadrilla, con el motivo como observación.
+  // HU-09 (CU-5 3b), como VerificacionOtController: Operador o Jefatura, solo en las OTs de
+  // monitoreo (si no, 409, #167) y desde Cerrada técnica. «No comunica» vuelve a Asignada, a la
+  // misma cuadrilla, con el motivo como observación.
   http.post('/api/v1/ordenes/:id/verificacion', async ({ params, request }) => {
     const usuario = usuarioEnSesion()
     if (!usuario) return sinSesion()
@@ -688,6 +698,14 @@ export const handlersOrdenes = [
     const orden = base.ordenes.find((o) => o.id === Number(params.id))
     if (!orden) {
       return problema(404, 'no-encontrado', 'Recurso no encontrado', 'No existe la OT.')
+    }
+    if (!requiereVerificacion(orden)) {
+      return problema(
+        409,
+        'verificacion-no-aplica',
+        'Conflicto con el estado actual',
+        'Esta OT no lleva verificación remota: solo las de incidentes detectados por monitoreo.',
+      )
     }
     if (orden.estado !== 'CERRADA_TECNICA') return transicionInvalida('verificar', orden)
     const ahora = new Date().toISOString()

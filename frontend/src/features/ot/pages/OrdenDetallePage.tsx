@@ -247,7 +247,9 @@ function Cierre({ orden }: { orden: OrdenTrabajoDetalle }) {
             valor={`${orden.observacion.motivo} (${formatearFechaHoraMontevideo(orden.observacion.observadaEn)})`}
           />
         )}
-        {vigente && <Fila termino="Verificación remota" valor={textoVerificacion(orden)} />}
+        {vigente && orden.requiereVerificacion && (
+          <Fila termino="Verificación remota" valor={textoVerificacion(orden)} />
+        )}
         {orden.validadaEn && (
           <Fila termino="Validada" valor={formatearFechaHoraMontevideo(orden.validadaEn)} />
         )}

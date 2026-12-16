@@ -26,11 +26,13 @@ import java.util.Map;
  * {@code cerradaEnPlazo} se mide con la fecha del cierre técnico (null sin cierre o sin SLA);
  * {@code observacion}, la última de la Jefatura (null si nunca se observó); {@code validadaEn},
  * null si no se validó; {@code fotosFaltantes}, los momentos Antes y Después sin foto en el último
- * cierre, solo mientras está cerrada técnicamente. {@code puedeOperar} (#112): si el usuario actual
- * pasa el control de cuadrilla de las acciones de ejecución (pausar, reanudar, iniciar, cerrar,
- * liberar), con la regla de AccesoOt.buscarParaModificar: un técnico, solo en las de su cuadrilla;
- * Operador y Jefatura, siempre. No dice si el estado lo permite, ni cubre tomar (una pendiente no
- * es de ninguna cuadrilla) ni las acciones de la Jefatura, que van por rol.
+ * cierre, solo mientras está cerrada técnicamente; {@code requiereVerificacion}, si lleva la
+ * verificación remota (CU-5 3b, solo las de incidentes de monitoreo, #167). {@code puedeOperar}
+ * (#112): si el usuario actual pasa el control de cuadrilla de las acciones de ejecución (pausar,
+ * reanudar, iniciar, cerrar, liberar), con la regla de AccesoOt.buscarParaModificar: un técnico,
+ * solo en las de su cuadrilla; Operador y Jefatura, siempre. No dice si el estado lo permite, ni
+ * cubre tomar (una pendiente no es de ninguna cuadrilla) ni las acciones de la Jefatura, que van
+ * por rol.
  */
 public record OrdenTrabajoDetalle(
     Long id,
@@ -55,6 +57,7 @@ public record OrdenTrabajoDetalle(
     List<DetalleOt.Tramo> tramos,
     Boolean cerradaEnPlazo,
     Observacion observacion,
+    boolean requiereVerificacion,
     Verificacion verificacion,
     String motivoSinVerificacion,
     Instant validadaEn,
@@ -88,6 +91,8 @@ public record OrdenTrabajoDetalle(
         detalle.tramos(),
         ot.cerradaEnPlazo(),
         Observacion.de(ot),
+        OrdenTrabajo.requiereVerificacion(
+            detalle.incidente() == null ? null : detalle.incidente().origen()),
         Verificacion.de(ot),
         ot.getMotivoSinVerificacion(),
         ot.getValidadaEn(),

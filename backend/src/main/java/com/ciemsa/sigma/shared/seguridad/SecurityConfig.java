@@ -30,6 +30,9 @@ public class SecurityConfig {
 
   private static final String SESION = "/api/v1/sesion";
 
+  /** Una OT, para las acciones de CU-5. */
+  private static final String ORDENES = "/api/v1/ordenes/*";
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, ManejadorErroresSeguridad manejadorErrores) throws Exception {
@@ -41,6 +44,14 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, SESION)
                     .permitAll()
+                    // CU-5 (#167): el rol se verifica también acá, antes de leer el cuerpo, para
+                    // que otro rol reciba 403 aunque el cuerpo sea inválido. @PreAuthorize corre
+                    // después de validar el @RequestBody y respondería 400. El permiso sigue
+                    // declarado en cada controller.
+                    .requestMatchers(HttpMethod.POST, ORDENES + "/validar", ORDENES + "/observar")
+                    .hasRole("JEFATURA")
+                    .requestMatchers(HttpMethod.POST, ORDENES + "/verificacion")
+                    .hasAnyRole("OPERADOR", "JEFATURA")
                     // La API y el resto de Actuator, con sesión; los permisos por rol, en cada
                     // endpoint. Lo demás es el frontend (#96): index.html, sus assets y las rutas
                     // de React, que no traen datos y tienen que cargar antes del login.

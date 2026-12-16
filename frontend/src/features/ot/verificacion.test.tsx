@@ -7,8 +7,10 @@ import { renderizarRuta } from '../../test/renderizarRuta'
 import type { MomentoFoto } from './types'
 
 // Verificación remota antes de validar (#140, HU-09, CU-5 3b). Datos de la API simulada:
-// - OT-0004: cerrada técnicamente por Cuadrilla Norte, sin fotos ni verificación.
-// - OT-0001: asignada a Norte (no se puede verificar).
+// - OT-0004: cerrada técnicamente por Cuadrilla Norte, sin fotos ni verificación, de un incidente de
+//   monitoreo.
+// - OT-0007: cerrada técnicamente, de un reclamo: no lleva verificación (#167).
+// - OT-0002: en pausa, de un incidente de monitoreo (no se puede verificar todavía).
 const ID_JEFATURA = 1
 const ID_TECNICO_NORTE = 2
 const ID_OPERADOR = 3
@@ -132,11 +134,29 @@ describe('verificación remota desde el detalle (HU-09, CU-5 3b)', () => {
     await waitFor(() => expect(orden(4).verificacion?.resultado).toBe('COMUNICA'))
   })
 
-  it('otAsignada_noMuestraLosBotones', async () => {
+  it('otEnPausa_noMuestraLosBotones', async () => {
     base.idSesion = ID_OPERADOR
-    renderizarRuta('/ordenes/1')
+    renderizarRuta('/ordenes/2')
 
-    expect(await screen.findByRole('heading', { name: 'Orden OT-0001' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Orden OT-0002' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Comunica' })).not.toBeInTheDocument()
+  })
+
+  it('reclamoCerrada_noMuestraLosBotones', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/ordenes/7')
+
+    expect(await screen.findByRole('region', { name: 'Cierre técnico' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Comunica' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'No comunica' })).not.toBeInTheDocument()
+  })
+
+  it('preventivaCerrada_noMuestraLosBotones', async () => {
+    base.idSesion = ID_OPERADOR
+    Object.assign(orden(4), { idIncidente: null, inicioSla: null, prioridad: null })
+    renderizarRuta('/ordenes/4')
+
+    expect(await screen.findByRole('region', { name: 'Cierre técnico' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Comunica' })).not.toBeInTheDocument()
   })
 })
@@ -221,9 +241,28 @@ describe('API simulada: verificación (#140)', () => {
 
   it('otNoCerrada_400TransicionInvalida', async () => {
     base.idSesion = ID_OPERADOR
-    expect(await rechazo(pedir({ resultado: 'COMUNICA' }, 1))).toEqual({
+    expect(await rechazo(pedir({ resultado: 'COMUNICA' }, 2))).toEqual({
       status: 400,
       tipo: 'transicion-invalida',
+    })
+  })
+
+  it('reclamo_409VerificacionNoAplica', async () => {
+    base.idSesion = ID_OPERADOR
+    expect(await rechazo(pedir({ resultado: 'COMUNICA' }, 7))).toEqual({
+      status: 409,
+      tipo: 'verificacion-no-aplica',
+    })
+    expect(orden(7).verificacion ?? null).toBeNull()
+  })
+
+  it('reclamo_validarSinMotivo_quedaValidada', async () => {
+    base.idSesion = ID_JEFATURA
+    const { data } = await cliente.post('/ordenes/7/validar', { aceptarSinFotos: true })
+    expect(data).toMatchObject({
+      estado: 'VALIDADA',
+      requiereVerificacion: false,
+      motivoSinVerificacion: null,
     })
   })
 

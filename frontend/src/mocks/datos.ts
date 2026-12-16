@@ -167,7 +167,7 @@ type Base = {
 // terminadas e incidente cerrado sin OT para el historial de la instalación (HU-10, #92). v10:
 // observación y fecha de validación de la OT (HU-09, #91). v11: tramos de cuadrilla de la OT
 // (HU-20, #93).
-const CLAVE_ALMACEN = 'sigma.apiSimulada.v11'
+const CLAVE_ALMACEN = 'sigma.apiSimulada.v12'
 
 const NOMBRES = ['Ana', 'Bruno', 'Carla', 'Diego', 'Elena', 'Fabián', 'Gabriela', 'Hernán']
 const APELLIDOS = ['Acosta', 'Benítez', 'Cabrera', 'Duarte']
@@ -347,10 +347,26 @@ function crearOrdenes(): OrdenSimulada[] {
       motivoAnulacion: 'Duplicada: misma falla que OT-0004',
       anuladaEn: haceHoras(119),
     }),
+    // De un reclamo, cerrada técnicamente en INST-006: se valida sin la verificación remota, que
+    // solo llevan las de monitoreo como OT-0004 (#167).
+    terminada(7, 'CERRADA_TECNICA', 8, 30, {
+      idInstalacion: 6,
+      iniciadaEn: haceHoras(29),
+      cierre: {
+        cerradaEn: haceHoras(28),
+        diagnostico: 'Pulsador peatonal trabado',
+        solucion: 'Se cambió el pulsador',
+        observaciones: null,
+        idOperacion: 'cerrada-ot-7',
+      },
+    }),
   ]
 }
 
-/** Una OT terminada de INST-001, de la cuadrilla Norte, generada hace `horas` horas. */
+/**
+ * Una OT terminada de la cuadrilla Norte, generada hace `horas` horas; de INST-001 salvo que `datos`
+ * diga otra.
+ */
 function terminada(
   id: number,
   estado: EstadoOT,
@@ -472,6 +488,20 @@ function crearIncidentes(): IncidenteSimulado[] {
       tercero: 'UTE',
       causa: 'Corte programado',
       creadoEn: haceHoras(96),
+    },
+    // El de OT-0007, un reclamo de INST-006 (#167).
+    {
+      id: 8,
+      numero: 'INC-0008',
+      estado: 'CON_OT',
+      origen: 'RECLAMO_ORGANISMO',
+      idCategoriaFalla: 2,
+      prioridad: 'MEDIA',
+      idInstalacion: 6,
+      descripcion: 'El pulsador peatonal no responde',
+      tercero: null,
+      causa: null,
+      creadoEn: haceHoras(30),
     },
   ]
 }

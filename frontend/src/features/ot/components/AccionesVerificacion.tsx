@@ -12,12 +12,13 @@ import {
 import './AccionesPausa.css'
 
 type Props = {
-  orden: Pick<OrdenTrabajoDetalle, 'id' | 'numero' | 'estado'>
+  orden: Pick<OrdenTrabajoDetalle, 'id' | 'numero' | 'estado' | 'requiereVerificacion'>
 }
 
 /**
  * «Comunica» y «No comunica» (HU-09, CU-5 3b): el Operador, desde el centro de monitoreo, o la
- * Jefatura, con la OT cerrada técnicamente; si no, no muestra nada. Cada uno pide un comentario
+ * Jefatura, con la OT cerrada técnicamente y solo si la lleva (las de incidentes de monitoreo, #167);
+ * si no, no muestra nada. Cada uno pide un comentario
  * opcional. «No comunica» devuelve la OT a la misma cuadrilla, que ve el motivo en «Mis OTs».
  */
 export function AccionesVerificacion({ orden }: Props) {
@@ -26,7 +27,9 @@ export function AccionesVerificacion({ orden }: Props) {
 
   const rol = sesion.estado === 'autenticado' ? sesion.usuario.rol : null
   const puedeVerificar = rol === 'OPERADOR' || rol === 'JEFATURA'
-  if (!puedeVerificar || orden.estado !== 'CERRADA_TECNICA') return null
+  if (!puedeVerificar || !orden.requiereVerificacion || orden.estado !== 'CERRADA_TECNICA') {
+    return null
+  }
 
   return (
     <div className="acciones-pausa">
