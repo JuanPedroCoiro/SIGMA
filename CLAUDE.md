@@ -33,6 +33,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 - `activos`: Instalacion, Equipo
 - `ot`: Incidente, OrdenTrabajo, Reprogramacion, Adjunto, Organismo, CategoriaFalla, ReglaSLA
+- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32)
 - `planificacion`
 - `inventario`: Material, MovimientoStock
 - `pendientes`
@@ -42,7 +43,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 Estructura según el módulo (completa donde hay reglas, mínima donde hay altas y consultas):
 
-- `ot`: cuatro capas `api` / `application` / `domain` / `infrastructure`, con los repositorios Spring Data en `infrastructure`.
+- `ot` y `reclamos`: cuatro capas `api` / `application` / `domain` / `infrastructure`, con los repositorios Spring Data en `infrastructure`.
 - Módulos livianos (`activos`, `inventario`, `auditoria`, `administracion`): controller + servicio + entidad JPA + repositorio + DTO (records). Sin `infrastructure`.
 - Solo consultas (`pendientes`, `planificacion`): servicio + controller con consultas de lectura que devuelven DTO.
 - Fuera de `ot`, `infrastructure` solo para adaptadores reales (`AlmacenArchivos`, `LectorPlanilla`).
@@ -53,6 +54,7 @@ Estructura según el módulo (completa donde hay reglas, mínima donde hay altas
 Reglas del núcleo:
 
 - `EstadoOT` es un enum con comportamiento (patrón State): `PENDIENTE`, `ASIGNADA`, `EN_PROCESO`, `EN_PAUSA`, `CERRADA_TECNICA`, `VALIDADA`, `ANULADA`. Al reanudar, una OT en pausa vuelve al estado anterior a la pausa. Una transición inválida lanza `TransicionInvalidaException`. El vencimiento del SLA es una condición derivada, no un estado.
+- `EstadoReclamo` sigue el mismo patrón: `EN_CONVERSACION`, `POR_REVISAR`, `CONVERTIDO`, `DESCARTADO`, `ABANDONADO`. Una transición inválida lanza `TransicionReclamoInvalidaException`. La recepción es la única acción de la bitácora sin usuario.
 - El vencimiento se calcula con `ReglaSLA.calcularVencimiento`: las reglas son datos. No hardcodear organismos (por ejemplo, MTOP).
 - Inyectar `Clock` en lugar de llamar a `LocalDateTime.now()`. Usar las interfaces `UsuarioActual`, `AlmacenArchivos` y `LectorPlanilla`.
 - El cierre de una OT es idempotente.
