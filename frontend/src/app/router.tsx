@@ -23,6 +23,8 @@ import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
 import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
 import { PlanificacionPage } from '../features/planificacion/pages/PlanificacionPage'
+import { ReclamoDetallePage } from '../features/reclamos/pages/ReclamoDetallePage'
+import { ReclamosPorRevisarPage } from '../features/reclamos/pages/ReclamosPorRevisarPage'
 
 export const rutas: RouteObject[] = [
   { path: '/iniciar-sesion', element: <InicioSesionPage /> },
@@ -39,6 +41,9 @@ export const rutas: RouteObject[] = [
               { path: 'instalaciones', element: <InstalacionesPage /> },
               { path: 'pendientes', element: <PendientesPage /> },
               { path: 'incidentes/nuevo', element: <RegistrarIncidentePage /> },
+              // Bandeja de reclamos por mensajería (HU-23, CU-23 paso 10).
+              { path: 'reclamos', element: <ReclamosPorRevisarPage /> },
+              { path: 'reclamos/:id', element: <ReclamoDetallePage /> },
             ],
           },
           {

@@ -3,6 +3,7 @@ package com.ciemsa.sigma.pendientes;
 import com.ciemsa.sigma.administracion.UsuarioService;
 import com.ciemsa.sigma.ot.domain.EstadoIncidente;
 import com.ciemsa.sigma.ot.domain.EstadoOT;
+import com.ciemsa.sigma.reclamos.domain.EstadoReclamo;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -61,7 +62,8 @@ public class ResumenInicioService {
               contarOts(List.of(EstadoOT.EN_PAUSA)),
               incidentesEnEspera(),
               null,
-              null);
+              null,
+              reclamosPorRevisar());
       case OPERADOR ->
           new ResumenInicio(
               null,
@@ -70,9 +72,10 @@ public class ResumenInicioService {
               null,
               incidentesEnEspera(),
               incidentesRegistradosDesde(inicioDelDia(ahora)),
-              null);
+              null,
+              reclamosPorRevisar());
       case TECNICO ->
-          new ResumenInicio(null, null, null, null, null, null, otsDeHoyDeSuCuadrilla(ahora));
+          new ResumenInicio(null, null, null, null, null, null, otsDeHoyDeSuCuadrilla(ahora), null);
       case ENCARGADO_STOCK -> ResumenInicio.sinTarjetas();
     };
   }
@@ -102,6 +105,14 @@ public class ResumenInicioService {
     return entityManager
         .createQuery("select count(i) from Incidente i where i.estado = :estado", Long.class)
         .setParameter("estado", EstadoIncidente.EN_ESPERA_TERCERO)
+        .getSingleResult();
+  }
+
+  /** Reclamos que esperan la decisión del Operador (HU-23). */
+  private long reclamosPorRevisar() {
+    return entityManager
+        .createQuery("select count(r) from Reclamo r where r.estado = :estado", Long.class)
+        .setParameter("estado", EstadoReclamo.POR_REVISAR)
         .getSingleResult();
   }
 

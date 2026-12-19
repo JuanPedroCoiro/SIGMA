@@ -14,7 +14,7 @@ import { rechazoJefaturaUOperador } from './pendientes'
 
 const contenidos = new Map<number, { bytes: Uint8Array<ArrayBuffer>; tipo: string }>()
 
-const MARCADOR = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+export const MARCADOR = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
 <rect width="160" height="160" fill="#e5e7eb"/>
 <text x="80" y="85" font-family="sans-serif" font-size="14" text-anchor="middle" fill="#6b7280">Foto simulada</text>
 </svg>`
