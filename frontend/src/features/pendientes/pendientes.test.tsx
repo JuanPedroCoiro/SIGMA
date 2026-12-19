@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
-import { hoyEnMontevideo } from '../../shared/lib/fechas'
+import { formatearFechaMontevideo, hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 
 // Datos de la API simulada (src/mocks/datos.ts): OT-0001 MEDIA asignada, vence en 46 h; OT-0002
@@ -212,7 +212,12 @@ describe('tipo de OT en el tablero (#135, HU-06)', () => {
     expect(within(correctiva).getByText('Correctiva')).toBeVisible()
     const preventiva = screen.getByRole('link', { name: 'OT-0050' }).closest('tr')!
     expect(within(preventiva).getByText('Preventiva')).toBeVisible()
-    expect(within(preventiva).getByText('Sin SLA')).toBeVisible()
+    // Sin SLA: se muestra para cuándo se programó (#176).
+    expect(
+      within(preventiva).getByText(
+        `Prevista para el ${formatearFechaMontevideo(hoyEnMontevideo())}`,
+      ),
+    ).toBeVisible()
     expect(preventiva).not.toHaveClass('fila-vencida')
   })
 
