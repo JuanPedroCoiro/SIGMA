@@ -215,6 +215,57 @@ describe('liberar una OT (HU-20)', () => {
     expect(await screen.findByRole('heading', { name: 'OT-0002' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Liberar OT-0002' })).not.toBeInTheDocument()
   })
+
+  it('respuestaPerdida_elReintentoLoTomaComoExito', async () => {
+    // #153: el primer pedido liberó la OT, pero la respuesta no llegó. El reintento recibe 403
+    // (ya no es de la cuadrilla) y no tiene que decir «la reasignaron».
+    let intentos = 0
+    servidor.use(
+      http.post('/api/v1/ordenes/:id/liberar', () => {
+        intentos++
+        if (intentos > 1) return
+        Object.assign(orden(1), { estado: 'PENDIENTE', idCuadrilla: null, fechaEjecucion: null })
+        return HttpResponse.error()
+      }),
+    )
+    renderizarRuta('/mis-ots/1')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar OT-0001' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Liberar OT-0001' })).getByRole('button', {
+        name: 'Liberar',
+      }),
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Volvé a tocar «Liberar OT»')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar OT-0001' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Liberar OT-0001' })).getByRole('button', {
+        name: 'Liberar',
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Mis OTs' })).toBeVisible()
+    expect(
+      screen.getByText('Liberaste OT-0001: volvió a las pendientes sin asignar.'),
+    ).toBeVisible()
+    expect(screen.queryByText(/la reasignaron/)).not.toBeInTheDocument()
+  })
+
+  it('reasignadaDeVerdad_sigueAvisando', async () => {
+    // La Jefatura se la pasó a otra cuadrilla: el 403 no es un reintento y se avisa como antes.
+    renderizarRuta('/mis-ots/1')
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar OT-0001' }))
+    orden(1).idCuadrilla = 2
+
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Liberar OT-0001' })).getByRole('button', {
+        name: 'Liberar',
+      }),
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('la reasignaron')
+  })
 })
 
 describe('cuadrillas a cargo en el detalle (HU-20)', () => {
