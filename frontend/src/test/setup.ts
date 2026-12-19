@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { onlineManager } from '@tanstack/react-query'
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, configure, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 import { leerDuracionVideo } from '../features/ot/duracionVideo'
 import { base, reiniciarBaseSimulada } from '../mocks/datos'
@@ -10,6 +10,10 @@ import { descartarQueryClients, renderizarRuta } from './renderizarRuta'
 
 // Leaflet no funciona en jsdom (sin tamaños ni teselas): el mapa usa react-leaflet simulado (#70).
 vi.mock('react-leaflet', () => import('./reactLeafletSimulado'))
+
+// findBy y waitFor esperan 1 s por defecto. Con la máquina cargada, la primera respuesta de MSW
+// tardó más y el test fallaba sin motivo (#179). Si el elemento aparece antes, no se espera más.
+configure({ asyncUtilTimeout: 5_000 })
 
 // jsdom no carga videos: la duración del video del incidente (#119) la fija cada test con
 // vi.mocked(leerDuracionVideo). Va acá y no en cada test porque el calentamiento importa la app
