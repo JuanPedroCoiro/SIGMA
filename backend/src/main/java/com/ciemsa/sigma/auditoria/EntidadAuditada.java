@@ -5,5 +5,6 @@ public enum EntidadAuditada {
   INCIDENTE,
   ORDEN_TRABAJO,
   USUARIO,
-  CUADRILLA
+  CUADRILLA,
+  RECLAMO
 }

@@ -2,8 +2,8 @@ package com.ciemsa.sigma.ot.application;
 
 import com.ciemsa.sigma.ot.domain.CierreTecnico;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
-import com.ciemsa.sigma.ot.domain.TipoImagen;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import com.ciemsa.sigma.shared.domain.ConflictoException;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import java.time.Clock;

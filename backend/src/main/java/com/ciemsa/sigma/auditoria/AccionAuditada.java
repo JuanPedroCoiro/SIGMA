@@ -25,5 +25,9 @@ public enum AccionAuditada {
   DESACTIVACION,
   ACTIVACION,
   // Usuario: el técnico se cambia de cuadrilla (HU-20)
-  CAMBIO_CUADRILLA
+  CAMBIO_CUADRILLA,
+  // Reclamo (CU-23)
+  RECEPCION,
+  CONVERSION,
+  DESCARTE
 }

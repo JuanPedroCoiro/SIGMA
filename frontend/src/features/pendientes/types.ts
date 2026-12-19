@@ -113,6 +113,7 @@ export type ResumenInicio = {
   incidentesEnEspera: number | null
   incidentesHoy: number | null
   otsDeHoy: number | null
+  reclamosPorRevisar: number | null
 }
 
 /** GET /api/v1/mi-cuadrilla (HU-20): la cuadrilla del técnico y a cuáles se puede sumar. */

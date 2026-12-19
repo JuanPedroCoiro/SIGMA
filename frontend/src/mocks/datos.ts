@@ -1,3 +1,4 @@
+import type { CanalReclamo, EstadoReclamo, MensajeReclamo } from '../features/reclamos/types'
 import type {
   CierreTecnico,
   EstadoIncidente,
@@ -147,6 +148,25 @@ export type FotoCierreSimulada = Omit<FotoSimulada, 'idIncidente'> & {
   momento: MomentoFoto
 }
 
+/** Un reclamo por mensajería (HU-22/23). Las fotos son marcadores: solo se guardan sus ids. */
+export type ReclamoSimulado = {
+  id: number
+  numero: string
+  canal: CanalReclamo
+  estado: EstadoReclamo
+  confirmadoEn: string | null
+  descripcion: string | null
+  idInstalacion: number | null
+  latitud: number | null
+  longitud: number | null
+  direccion: string | null
+  idCategoriaPropuesta: number | null
+  idInstalacionPropuesta: number | null
+  fotoEsSemaforo: boolean | null
+  mensajes: MensajeReclamo[]
+  idsFotos: number[]
+}
+
 type Base = {
   usuarios: UsuarioSimulado[]
   cuadrillas: CuadrillaSimulada[]
@@ -158,6 +178,8 @@ type Base = {
   fotosCierre: FotoCierreSimulada[]
   /** Sin versión nueva de la clave: `cargar` completa las colecciones que falten (#119). */
   videos: VideoSimulado[]
+  /** Sin versión nueva de la clave, como los videos: `cargar` completa la colección (#186). */
+  reclamos: ReclamoSimulado[]
   /** Usuario con la sesión abierta, o null. */
   idSesion: number | null
 }
@@ -544,6 +566,99 @@ function crearFotosCierre(): FotoCierreSimulada[] {
   ]
 }
 
+/**
+ * Tres reclamos por revisar y uno todavía en conversación (no aparece en la bandeja). Ubicaciones
+ * ficticias, como las instalaciones.
+ */
+function crearReclamos(): ReclamoSimulado[] {
+  const mensaje = (autor: MensajeReclamo['autor'], texto: string, horas: number) => ({
+    autor,
+    tipo: 'TEXTO' as const,
+    texto,
+    enviadoEn: haceHoras(horas),
+  })
+  return [
+    {
+      id: 1,
+      numero: 'REC-0001',
+      canal: 'TELEGRAM',
+      estado: 'POR_REVISAR',
+      confirmadoEn: haceHoras(5),
+      descripcion: 'La luz roja no prende en ningún sentido.',
+      idInstalacion: 1,
+      latitud: -34.9003,
+      longitud: -56.2008,
+      direccion: null,
+      idCategoriaPropuesta: 1,
+      idInstalacionPropuesta: 1,
+      fotoEsSemaforo: true,
+      mensajes: [
+        mensaje('PERSONA', 'Hola, el semáforo no anda', 5.2),
+        mensaje('SISTEMA', '¿Qué está pasando con el semáforo?', 5.2),
+        mensaje('PERSONA', 'La luz roja no prende en ningún sentido', 5.1),
+        mensaje('SISTEMA', '¿Me confirmás que es en Cruce Ficticio 1?', 5.1),
+        mensaje('PERSONA', 'Sí', 5),
+      ],
+      idsFotos: [1, 2],
+    },
+    {
+      id: 2,
+      numero: 'REC-0002',
+      canal: 'TELEGRAM',
+      estado: 'POR_REVISAR',
+      confirmadoEn: haceHoras(2),
+      descripcion: 'Quedó en amarillo intermitente.',
+      idInstalacion: null,
+      latitud: null,
+      longitud: null,
+      direccion: 'Calle Ficticia 400 y Avenida de Prueba',
+      idCategoriaPropuesta: null,
+      idInstalacionPropuesta: 4,
+      fotoEsSemaforo: null,
+      mensajes: [
+        mensaje('PERSONA', 'Está en amarillo titilando', 2.1),
+        mensaje('SISTEMA', '¿En qué esquina está?', 2.1),
+        mensaje('PERSONA', 'Calle Ficticia 400 y Avenida de Prueba', 2),
+      ],
+      idsFotos: [],
+    },
+    {
+      id: 3,
+      numero: 'REC-0003',
+      canal: 'SIMULADO',
+      estado: 'POR_REVISAR',
+      confirmadoEn: haceHoras(1),
+      descripcion: 'Un poste caído sobre la vereda.',
+      idInstalacion: 2,
+      latitud: null,
+      longitud: null,
+      direccion: null,
+      idCategoriaPropuesta: 2,
+      idInstalacionPropuesta: 2,
+      fotoEsSemaforo: false,
+      mensajes: [mensaje('PERSONA', 'Hay un poste caído', 1.1)],
+      idsFotos: [3],
+    },
+    {
+      id: 4,
+      numero: 'REC-0004',
+      canal: 'TELEGRAM',
+      estado: 'EN_CONVERSACION',
+      confirmadoEn: null,
+      descripcion: null,
+      idInstalacion: null,
+      latitud: null,
+      longitud: null,
+      direccion: null,
+      idCategoriaPropuesta: null,
+      idInstalacionPropuesta: null,
+      fotoEsSemaforo: null,
+      mensajes: [mensaje('PERSONA', 'Hola', 0.1)],
+      idsFotos: [],
+    },
+  ]
+}
+
 function crearBaseInicial(): Base {
   const cuadrillas: CuadrillaSimulada[] = [
     { id: 1, nombre: 'Cuadrilla Norte', zona: 'Zona Norte', activa: true },
@@ -589,6 +704,7 @@ function crearBaseInicial(): Base {
     fotos: crearFotos(),
     fotosCierre: crearFotosCierre(),
     videos: [],
+    reclamos: crearReclamos(),
     idSesion: null,
   }
 }
