@@ -1,0 +1,97 @@
+/* Detalle del reclamo (#186). Primero el celular: una columna. */
+.reclamo-detalle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 60rem;
+}
+
+.reclamo-detalle > *,
+.reclamo-detalle h2 {
+  margin: 0;
+}
+
+.reclamo-detalle h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.125rem;
+}
+
+.reclamo-datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.reclamo-datos dt {
+  font-weight: 600;
+}
+
+.reclamo-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reclamo-secundario {
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+
+.reclamo-aviso {
+  color: #92400e;
+  font-weight: 600;
+}
+
+.reclamo-propuesta {
+  padding: 0.75rem 1rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  background: #f9fafb;
+}
+
+.reclamo-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.reclamo-fotos img {
+  width: 10rem;
+  height: 10rem;
+  object-fit: cover;
+  border-radius: 0.375rem;
+}
+
+/* La persona a la izquierda y SIGMA a la derecha, como en el chat. */
+.reclamo-conversacion {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.reclamo-mensaje {
+  max-width: 85%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+}
+
+.reclamo-mensaje p {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.reclamo-mensaje-persona {
+  align-self: flex-start;
+  background: #f3f4f6;
+}
+
+.reclamo-mensaje-sistema {
+  align-self: flex-end;
+  background: #dbeafe;
+}
