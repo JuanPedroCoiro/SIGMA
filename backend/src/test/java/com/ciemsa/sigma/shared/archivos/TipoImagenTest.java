@@ -1,4 +1,4 @@
-package com.ciemsa.sigma.ot.domain;
+package com.ciemsa.sigma.shared.archivos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

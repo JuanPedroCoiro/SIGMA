@@ -45,8 +45,8 @@ public class RegistroAuditoria {
   @Column(nullable = false, length = 40)
   private AccionAuditada accion;
 
-  @Column(nullable = false)
-  private Long idUsuario;
+  /** Null solo en RECEPCION: el reclamo lo abre una persona desde el canal, sin usuario (V20). */
+  @Column private Long idUsuario;
 
   @Column(nullable = false, length = 150)
   private String nombreUsuario;
@@ -74,7 +74,10 @@ public class RegistroAuditoria {
     registro.entidad = Objects.requireNonNull(entidad);
     registro.idEntidad = Objects.requireNonNull(idEntidad);
     registro.accion = Objects.requireNonNull(accion);
-    registro.idUsuario = Objects.requireNonNull(idUsuario);
+    if (idUsuario == null && accion != AccionAuditada.RECEPCION) {
+      throw new IllegalArgumentException("Solo la recepción de un reclamo puede no tener usuario.");
+    }
+    registro.idUsuario = idUsuario;
     registro.nombreUsuario = Objects.requireNonNull(nombreUsuario);
     registro.fechaHora = Objects.requireNonNull(fechaHora);
     registro.valorAnterior = valorAnterior;
