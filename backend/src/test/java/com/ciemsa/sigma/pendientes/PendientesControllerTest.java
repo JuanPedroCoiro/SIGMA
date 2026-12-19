@@ -332,9 +332,9 @@ class PendientesControllerTest {
             jsonPath(campo(baja, "numeroIncidente"), contains(baja.getIncidente().getNumero())))
         .andExpect(jsonPath(campo(preventiva, "tipo"), contains("PREVENTIVA")))
         .andExpect(
-          jsonPath(
-            campo(preventiva, "fechaPrevista"),
-            contains(preventiva.getFechaPrevista().toString())))
+            jsonPath(
+                campo(preventiva, "fechaPrevista"),
+                contains(preventiva.getFechaPrevista().toString())))
         .andExpect(jsonPath(campo(baja, "fechaPrevista"), contains(nullValue())));
   }
 
