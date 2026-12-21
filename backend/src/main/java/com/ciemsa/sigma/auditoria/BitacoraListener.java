@@ -174,10 +174,21 @@ class BitacoraListener {
         valores("estado", e.estadoNuevo()));
   }
 
-  /** La primera asignación no tiene valor anterior; las siguientes son reasignaciones. */
+  /**
+   * La primera asignación no tiene valor anterior; las siguientes son reasignaciones. Si se
+   * reprogramó, el valor nuevo lleva el motivo y su detalle.
+   */
   @EventListener
   public void on(OrdenAsignada e) {
     boolean primera = e.idCuadrillaAnterior() == null;
+    Map<String, Object> nuevo =
+        valores("idCuadrilla", e.idCuadrillaNueva(), "fechaEjecucion", e.fechaEjecucion());
+    if (e.motivo() != null) {
+      nuevo.put("motivo", e.motivo());
+    }
+    if (e.detalle() != null) {
+      nuevo.put("detalle", e.detalle());
+    }
     auditoria.registrar(
         ORDEN_TRABAJO,
         e.idOrdenTrabajo(),
@@ -191,7 +202,7 @@ class BitacoraListener {
                 e.idCuadrillaAnterior(),
                 "fechaEjecucion",
                 e.fechaEjecucionAnterior()),
-        valores("idCuadrilla", e.idCuadrillaNueva(), "fechaEjecucion", e.fechaEjecucion()));
+        nuevo);
   }
 
   @EventListener

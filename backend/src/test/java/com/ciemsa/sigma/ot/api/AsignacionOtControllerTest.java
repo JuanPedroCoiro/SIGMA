@@ -22,6 +22,7 @@ import com.ciemsa.sigma.administracion.UsuarioRepository;
 import com.ciemsa.sigma.ot.domain.EstadoOT;
 import com.ciemsa.sigma.ot.domain.EstadoOrdenCambiado;
 import com.ciemsa.sigma.ot.domain.Incidente;
+import com.ciemsa.sigma.ot.domain.MotivoReprogramacion;
 import com.ciemsa.sigma.ot.domain.OrdenAsignada;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
@@ -131,6 +132,9 @@ class AsignacionOtControllerTest {
     jdbc.update(
         "DELETE FROM pausa_ot WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion, idInstalacion);
     jdbc.update(
+        "DELETE FROM reprogramacion WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
+        idInstalacion);
+    jdbc.update(
         "DELETE FROM tramo_cuadrilla_ot WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
         idInstalacion);
     jdbc.update("DELETE FROM orden_trabajo WHERE id_instalacion = ?", idInstalacion);
@@ -169,7 +173,7 @@ class AsignacionOtControllerTest {
   void reasignarAOtraCuadrilla_cierraElTramoAnteriorYAbreOtro() throws Exception {
     OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
 
-    asignar(jefatura, List.of(ot.getId()), sur.getId(), hoy.plusDays(1))
+    asignar(jefatura, List.of(ot.getId()), sur.getId(), hoy)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].cuadrilla.id").value(sur.getId()))
         .andExpect(jsonPath("$[0].cuadrilla.nombre").value("Cuadrilla Asignar Sur"));
@@ -209,6 +213,92 @@ class AsignacionOtControllerTest {
     assertThat(sinTocar.getIdCuadrilla()).isNull();
     assertThat(tramos(pendiente)).isEmpty();
     assertThat(eventos.stream(OrdenAsignada.class)).isEmpty();
+  }
+
+  // --- Reprogramar (RF-10) ---
+
+  @Test
+  void cambiarLaFechaSinMotivo_400YNoCambiaNada() throws Exception {
+    OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+
+    asignar(jefatura, List.of(ot.getId()), sur.getId(), hoy.plusDays(1))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/regla-negocio"))
+        .andExpect(jsonPath("$.detail").value("Indicá el motivo de la reprogramación."));
+
+    OrdenTrabajo sinTocar = ordenTrabajoRepository.findById(ot.getId()).orElseThrow();
+    assertThat(sinTocar.getFechaEjecucion()).isEqualTo(hoy);
+    assertThat(sinTocar.getIdCuadrilla()).isEqualTo(norte.getId());
+    assertThat(reprogramaciones(ot)).isEmpty();
+    assertThat(eventos.stream(OrdenAsignada.class)).isEmpty();
+  }
+
+  @Test
+  void cambiarLaFechaConMotivo_guardaLaReprogramacion() throws Exception {
+    OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+
+    reprogramar(
+            List.of(ot.getId()),
+            norte.getId(),
+            hoy.plusDays(2),
+            MotivoReprogramacion.MATERIALES,
+            "  Falta el controlador  ")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].fechaEjecucion").value(hoy.plusDays(2).toString()));
+
+    assertThat(reprogramaciones(ot))
+        .singleElement()
+        .satisfies(
+            r -> {
+              assertThat(r.get("fecha_anterior")).hasToString(hoy.toString());
+              assertThat(r.get("fecha_nueva")).hasToString(hoy.plusDays(2).toString());
+              assertThat(r)
+                  .containsEntry("motivo", "MATERIALES")
+                  .containsEntry("detalle", "Falta el controlador")
+                  .containsEntry("id_usuario", jefatura.getId());
+            });
+    assertThat(eventos.stream(OrdenAsignada.class))
+        .singleElement()
+        .satisfies(e -> assertThat(e.motivo()).isEqualTo(MotivoReprogramacion.MATERIALES));
+  }
+
+  @Test
+  void motivoOtroSinDetalle_400() throws Exception {
+    OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+
+    reprogramar(
+            List.of(ot.getId()), norte.getId(), hoy.plusDays(1), MotivoReprogramacion.OTRO, "   ")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.detail").value("Detallá el motivo de la reprogramación."));
+
+    assertThat(reprogramaciones(ot)).isEmpty();
+  }
+
+  @Test
+  void cambiarSoloLaCuadrilla_noRegistraReprogramacion() throws Exception {
+    OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+
+    reprogramar(List.of(ot.getId()), sur.getId(), hoy, MotivoReprogramacion.CLIMA, null)
+        .andExpect(status().isOk());
+
+    assertThat(reprogramaciones(ot)).isEmpty();
+  }
+
+  @Test
+  void variasOts_registraSoloLasQueCambianDeFecha() throws Exception {
+    OrdenTrabajo pendiente = guardarOt(o -> {});
+    OrdenTrabajo asignada = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+
+    reprogramar(
+            List.of(pendiente.getId(), asignada.getId()),
+            norte.getId(),
+            hoy.plusDays(1),
+            MotivoReprogramacion.CLIMA,
+            null)
+        .andExpect(status().isOk());
+
+    assertThat(reprogramaciones(pendiente)).isEmpty();
+    assertThat(reprogramaciones(asignada)).hasSize(1);
   }
 
   // --- Datos del pedido ---
@@ -309,6 +399,35 @@ class AsignacionOtControllerTest {
           {"idsOrdenTrabajo": [%s], "idCuadrilla": %d, "fechaEjecucion": "%s"}
           """
                     .formatted(listaIds, idCuadrilla, fecha)));
+  }
+
+  private ResultActions reprogramar(
+      List<Long> ids,
+      Long idCuadrilla,
+      LocalDate fecha,
+      MotivoReprogramacion motivo,
+      String detalle)
+      throws Exception {
+    String listaIds = ids.stream().map(String::valueOf).collect(Collectors.joining(", "));
+    String textoDetalle = detalle == null ? "null" : "\"" + detalle + "\"";
+    return mvc.perform(
+        post(ORDENES + "/asignar")
+            .with(user(jefatura))
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(
+                """
+                {"idsOrdenTrabajo": [%s], "idCuadrilla": %d, "fechaEjecucion": "%s",
+                 "motivo": "%s", "detalle": %s}
+                """
+                    .formatted(listaIds, idCuadrilla, fecha, motivo, textoDetalle)));
+  }
+
+  private List<Map<String, Object>> reprogramaciones(OrdenTrabajo ot) {
+    return jdbc.queryForList(
+        "SELECT fecha_anterior, fecha_nueva, motivo, detalle, id_usuario FROM reprogramacion"
+            + " WHERE id_orden_trabajo = ? ORDER BY id_reprogramacion",
+        ot.getId());
   }
 
   /** Los tramos de la OT leídos de la base, del más viejo al más nuevo. */

@@ -8,6 +8,7 @@ import {
   MINIMO_DETALLE_OTRA,
   MOTIVOS_ANULACION,
   MOTIVOS_PAUSA,
+  MOTIVOS_REPROGRAMACION,
   ORIGENES_INCIDENTE,
   type CategoriaFalla,
   type DatosIncidente,
@@ -58,28 +59,50 @@ export const esquemaAnulacion = z
 /**
  * Asignación (HU-05): las mismas reglas que AsignarOtsRequest y AsignacionOtService. La fecha no
  * puede ser anterior a hoy en Montevideo (2a). El select entrega el id de la cuadrilla como texto.
+ * {@code reprograma} dice si con esa fecha se reprograma alguna OT: solo entonces se piden y viajan
+ * el motivo y el detalle (RF-10), obligatorio con «Otro».
  */
-export const esquemaAsignacion = z
-  .object({
-    fechaEjecucion: z.string().min(1, 'Elegí la fecha de ejecución.'),
-    idCuadrilla: z.string().min(1, 'Elegí la cuadrilla.'),
-  })
-  .superRefine((datos, ctx) => {
-    if (datos.fechaEjecucion && datos.fechaEjecucion < hoyEnMontevideo()) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['fechaEjecucion'],
-        message: 'La fecha no puede ser anterior a hoy.',
-      })
-    }
-  })
-  .transform((datos) => ({
-    fechaEjecucion: datos.fechaEjecucion,
-    idCuadrilla: Number(datos.idCuadrilla),
-  }))
+export const esquemaAsignacion = (reprograma: (fecha: string) => boolean) =>
+  z
+    .object({
+      fechaEjecucion: z.string().min(1, 'Elegí la fecha de ejecución.'),
+      idCuadrilla: z.string().min(1, 'Elegí la cuadrilla.'),
+      motivo: z.enum([...MOTIVOS_REPROGRAMACION, '']),
+      detalle: z.string().trim().max(500, 'Máximo 500 caracteres.'),
+    })
+    .superRefine((datos, ctx) => {
+      if (!datos.fechaEjecucion) return
+      if (datos.fechaEjecucion < hoyEnMontevideo()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fechaEjecucion'],
+          message: 'La fecha no puede ser anterior a hoy.',
+        })
+      }
+      if (!reprograma(datos.fechaEjecucion)) return
+      if (!datos.motivo) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['motivo'],
+          message: 'Elegí el motivo de la reprogramación.',
+        })
+      }
+      if (datos.motivo === 'OTRO' && !datos.detalle) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['detalle'],
+          message: 'Detallá el motivo de la reprogramación.',
+        })
+      }
+    })
+    .transform(({ fechaEjecucion, idCuadrilla, motivo, detalle }) => ({
+      fechaEjecucion,
+      idCuadrilla: Number(idCuadrilla),
+      ...(reprograma(fechaEjecucion) && motivo ? { motivo, ...(detalle ? { detalle } : {}) } : {}),
+    }))
 
-export type CamposAsignacion = z.input<typeof esquemaAsignacion>
-export type ValoresAsignacion = z.output<typeof esquemaAsignacion>
+export type CamposAsignacion = z.input<ReturnType<typeof esquemaAsignacion>>
+export type ValoresAsignacion = z.output<ReturnType<typeof esquemaAsignacion>>
 export type CamposAnulacion = z.input<typeof esquemaAnulacion>
 export type ValoresAnulacion = z.output<typeof esquemaAnulacion>
 
