@@ -65,6 +65,15 @@ public class AsignacionOtService {
     return armadorDetalleOt.armar(ordenes, ahora);
   }
 
+  /**
+   * Cuadrilla activa y fecha no anterior a hoy (2a), sin asignar nada: para que quien va a crear
+   * OTs ya asignadas falle antes de guardarlas (#159).
+   */
+  public void verificarDestino(Long idCuadrilla, LocalDate fechaEjecucion) {
+    cuadrillaActiva(idCuadrilla);
+    verificarFecha(fechaEjecucion, Instant.now(clock));
+  }
+
   private CuadrillaResumen cuadrillaActiva(Long idCuadrilla) {
     return cuadrillaService
         .buscarActiva(Objects.requireNonNull(idCuadrilla))

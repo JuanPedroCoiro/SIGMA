@@ -210,7 +210,29 @@ class PreventivaOtControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.type").value("/errores/fecha-anterior"));
 
-    assertThat(otsDe(primera)).isEmpty(); // la preventiva se creó y volvió atrás con la asignación
+    assertThat(otsDe(primera)).isEmpty();
+    assertThat(eventos.stream(OrdenGenerada.class)).isEmpty(); // se valida antes de crear
+  }
+
+  @Test
+  void cuadrillaInactiva_400ReglaNegocioSinCrearNiPublicar() throws Exception {
+    jdbc.update("UPDATE cuadrilla SET activa = false WHERE id_cuadrilla = ?", norte.getId());
+
+    programar(jefatura, List.of(primera), TRABAJO, hoy, norte.getId(), hoy)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.type").value("/errores/regla-negocio"));
+
+    assertThat(otsDe(primera)).isEmpty();
+    assertThat(eventos.stream(OrdenGenerada.class)).isEmpty();
+  }
+
+  @Test
+  void descripcionAlLimiteConEspaciosEnLosExtremos_201() throws Exception {
+    String alLimite = "a".repeat(2000);
+
+    programar(jefatura, List.of(primera), "  " + alLimite + "  ", hoy, null, null)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$[0].descripcion").value(alLimite));
   }
 
   // --- Datos del pedido ---
@@ -254,11 +276,25 @@ class PreventivaOtControllerTest {
   // --- Permisos ---
 
   @Test
-  void operadorYTecnico_403YNoCreaNinguna() throws Exception {
-    for (UsuarioAutenticado quien : List.of(operador, tecnico)) {
+  void operadorTecnicoYEncargado_403YNoCreaNinguna() throws Exception {
+    UsuarioAutenticado encargado =
+        enSesion(
+            guardarUsuario(
+                "Encargado", "encargado.preventivas@ciemsa.com", Rol.ENCARGADO_STOCK, null));
+
+    for (UsuarioAutenticado quien : List.of(operador, tecnico, encargado)) {
       programar(quien, List.of(primera), TRABAJO, hoy, null, null)
           .andExpect(status().isForbidden());
     }
+
+    assertThat(otsDe(primera)).isEmpty();
+  }
+
+  @Test
+  void sinSesion_401YNoCreaNinguna() throws Exception {
+    mvc.perform(
+            post(PREVENTIVAS).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+        .andExpect(status().isUnauthorized());
 
     assertThat(otsDe(primera)).isEmpty();
   }
