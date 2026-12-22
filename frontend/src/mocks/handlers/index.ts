@@ -15,6 +15,7 @@ import { handlersInicio } from './inicio'
 import { handlersMisOts } from './misOts'
 import { handlersMiCuadrilla } from './miCuadrilla'
 import { handlersPlanificacion } from './planificacion'
+import { handlersReclamos } from './reclamos'
 
 const handlerPing = http.get('/api/v1/ping', () => {
   // El ping real es público; acá se exige sesión para poder probar la sesión vencida desde
@@ -39,6 +40,7 @@ export const handlers = [
   ...handlersInicio,
   ...handlersMisOts,
   ...handlersMiCuadrilla,
+  ...handlersReclamos,
   ...handlersIncidentes,
   ...handlersFotos,
   ...handlersVideo,
