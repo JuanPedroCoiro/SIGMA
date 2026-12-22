@@ -53,6 +53,14 @@ public class OrdenTrabajo extends BaseEntity {
 
   private static final String PREFIJO_NO_COMUNICA = "Verificación remota: no comunica.";
 
+  /**
+   * Los orígenes de incidente cuyas OTs llevan la verificación remota (CU-5 3b, #167). La usan
+   * {@link #requiereVerificacion(OrigenIncidente)} y la consulta de «Por verificar», para que la
+   * regla viva en un solo lugar.
+   */
+  public static final Set<OrigenIncidente> ORIGENES_CON_VERIFICACION =
+      Set.of(OrigenIncidente.MONITOREO);
+
   /** Largo máximo de la descripción del trabajo de una preventiva (descripcion). */
   public static final int LARGO_MAXIMO_DESCRIPCION = 2000;
 
@@ -441,7 +449,7 @@ public class OrdenTrabajo extends BaseEntity {
    * ya lo trae de su consulta y no carga el incidente.
    */
   public static boolean requiereVerificacion(OrigenIncidente origenIncidente) {
-    return origenIncidente == OrigenIncidente.MONITOREO;
+    return origenIncidente != null && ORIGENES_CON_VERIFICACION.contains(origenIncidente);
   }
 
   /**

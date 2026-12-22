@@ -7,6 +7,7 @@ import type {
   IncidenteEnEspera,
   OrdenPendiente,
   OrdenPorValidar,
+  OrdenPorVerificar,
 } from '../types'
 
 /** El orden va en `orden`, no en `sort`: los criterios no son columnas. Sin estado ni tipo, todas. */
@@ -32,6 +33,16 @@ export async function listarOrdenesPorValidar(
   parametros: ParametrosPagina,
 ): Promise<PageResponse<OrdenPorValidar>> {
   const res = await cliente.get<PageResponse<OrdenPorValidar>>('/pendientes/por-validar', {
+    params: parametros,
+  })
+  return res.data
+}
+
+/** HU-09 (CU-5 3b, #167), Operador y Jefatura: de la que espera hace más tiempo a la más nueva. */
+export async function listarOrdenesPorVerificar(
+  parametros: ParametrosPagina,
+): Promise<PageResponse<OrdenPorVerificar>> {
+  const res = await cliente.get<PageResponse<OrdenPorVerificar>>('/pendientes/por-verificar', {
     params: parametros,
   })
   return res.data

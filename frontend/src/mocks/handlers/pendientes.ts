@@ -5,10 +5,11 @@ import type {
   IncidenteEnEspera,
   OrdenPendiente,
   OrdenPorValidar,
+  OrdenPorVerificar,
 } from '../../features/pendientes/types'
 import { base, type IncidenteSimulado, type OrdenSimulada } from '../datos'
 import { exigirJefatura, sinPermiso, sinSesion, usuarioEnSesion } from '../problemas'
-import { cumplePlazo } from './ordenes'
+import { cumplePlazo, requiereVerificacion } from './ordenes'
 
 // Tablero de pendientes (#43). Jefatura y Operador, como el backend.
 
@@ -109,32 +110,68 @@ function aPorValidar(orden: OrdenSimulada): OrdenPorValidar {
     fechaLimite: orden.fechaLimite,
     cerradaEnPlazo: cumplePlazo(orden),
     yaObservada: Boolean(orden.observacion),
+    requiereVerificacion: requiereVerificacion(orden),
+    resultadoVerificacion: orden.verificacion?.resultado ?? null,
   }
 }
 
+/** Como OrdenPorVerificar.de (#167). */
+function aPorVerificar(orden: OrdenSimulada): OrdenPorVerificar {
+  const fila = aPorValidar(orden)
+  return {
+    id: fila.id,
+    numero: fila.numero,
+    numeroIncidente: fila.numeroIncidente ?? '',
+    prioridad: fila.prioridad ?? 'MEDIA',
+    codigoInstalacion: fila.codigoInstalacion,
+    nombreInstalacion: fila.nombreInstalacion,
+    nombreCuadrilla: fila.nombreCuadrilla,
+    cerradaEn: fila.cerradaEn,
+  }
+}
+
+/** Las cerradas técnicamente, de la que espera hace más tiempo a la más nueva. */
+function cerradasPorAntiguedad() {
+  return base.ordenes
+    .filter((o) => o.estado === 'CERRADA_TECNICA')
+    .sort(
+      (a, b) => (a.cierre?.cerradaEn ?? '').localeCompare(b.cierre?.cerradaEn ?? '') || a.id - b.id,
+    )
+}
+
+/** La página pedida en `?page&size`, con la forma de PageResponse. */
+function paginar<T>(request: Request, filas: T[]) {
+  const url = new URL(request.url)
+  const pagina = Math.max(0, Number(url.searchParams.get('page') ?? 0))
+  const tamanio = Number(url.searchParams.get('size') ?? TAMANIO_POR_DEFECTO) || TAMANIO_POR_DEFECTO
+  return HttpResponse.json({
+    contenido: filas.slice(pagina * tamanio, (pagina + 1) * tamanio),
+    pagina,
+    tamanio,
+    totalElementos: filas.length,
+    totalPaginas: Math.ceil(filas.length / tamanio),
+  })
+}
+
 export const handlersPendientes = [
+  // HU-09 (CU-5 3b, #167): Operador y Jefatura, como PorVerificarService: de monitoreo y sin la
+  // verificación del último cierre. Con «no comunica» la OT ya no está cerrada.
+  http.get('/api/v1/pendientes/por-verificar', ({ request }) => {
+    const rechazo = rechazoJefaturaUOperador()
+    if (rechazo) return rechazo
+    return paginar(
+      request,
+      cerradasPorAntiguedad()
+        .filter((o) => requiereVerificacion(o) && !o.verificacion)
+        .map(aPorVerificar),
+    )
+  }),
+
   // HU-09 (CU-5 paso 1): solo la Jefatura; de la que espera hace más tiempo a la más nueva.
   http.get('/api/v1/pendientes/por-validar', ({ request }) => {
     const rechazo = exigirJefatura()
     if (rechazo) return rechazo
-    const url = new URL(request.url)
-    const pagina = Math.max(0, Number(url.searchParams.get('page') ?? 0))
-    const tamanio =
-      Number(url.searchParams.get('size') ?? TAMANIO_POR_DEFECTO) || TAMANIO_POR_DEFECTO
-    const filas = base.ordenes
-      .filter((o) => o.estado === 'CERRADA_TECNICA')
-      .sort(
-        (a, b) =>
-          (a.cierre?.cerradaEn ?? '').localeCompare(b.cierre?.cerradaEn ?? '') || a.id - b.id,
-      )
-      .map(aPorValidar)
-    return HttpResponse.json({
-      contenido: filas.slice(pagina * tamanio, (pagina + 1) * tamanio),
-      pagina,
-      tamanio,
-      totalElementos: filas.length,
-      totalPaginas: Math.ceil(filas.length / tamanio),
-    })
+    return paginar(request, cerradasPorAntiguedad().map(aPorValidar))
   }),
 
   http.get('/api/v1/pendientes/ordenes', ({ request }) => {

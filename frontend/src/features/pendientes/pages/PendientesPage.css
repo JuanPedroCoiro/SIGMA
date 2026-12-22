@@ -129,6 +129,11 @@
     content: attr(data-etiqueta);
     color: var(--texto-suave);
   }
+
+  /* «Sin verificar» (#167): la marca no se estira a todo el ancho de la celda. */
+  .tabla-pendientes .marca-verificacion {
+    justify-self: start;
+  }
 }
 
 /* HU-05: barra con el botón Asignar y la selección */

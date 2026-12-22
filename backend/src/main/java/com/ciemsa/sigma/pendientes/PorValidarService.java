@@ -19,20 +19,27 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PorValidarService {
 
-  private static final String FILTRO = "where o.estado = :estado";
-
-  private static final String CONSULTA =
+  /**
+   * El select y los joins de las filas, compartidos con {@link PorVerificarService}: cada consulta
+   * agrega su filtro. El incidente va con left join porque las preventivas no tienen.
+   */
+  static final String SELECT_FILAS =
       """
     select new com.ciemsa.sigma.pendientes.FilaOrdenPorValidar(
         o.id, o.numero, o.tipo, inc.prioridad, inc.numero, ins.codigo, ins.nombre, c.nombre,
-        o.cerradaEn, o.fechaLimite, o.observadaEn)
+        o.cerradaEn, o.fechaLimite, o.observadaEn, inc.origen, o.resultadoVerificacion)
     from OrdenTrabajo o
         join Instalacion ins on ins.id = o.idInstalacion
         left join o.incidente inc
         left join Cuadrilla c on c.id = o.idCuadrilla
-    """
-          + FILTRO
-          + "\norder by o.cerradaEn, o.id";
+    """;
+
+  /** De la que espera hace más tiempo a la más nueva. */
+  static final String ORDEN = "\norder by o.cerradaEn, o.id";
+
+  private static final String FILTRO = "where o.estado = :estado";
+
+  private static final String CONSULTA = SELECT_FILAS + FILTRO + ORDEN;
 
   private final EntityManager entityManager;
 

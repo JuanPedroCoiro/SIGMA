@@ -306,6 +306,36 @@ class ValidacionOtControllerTest {
         .andExpect(jsonPath(fila + ".yaObservada").value(contains(false)));
   }
 
+  /**
+   * Los tres estados de la verificación (#167): la pantalla arma el texto con estos dos campos. Una
+   * «no comunica» no aparece porque volvió a la cuadrilla.
+   */
+  @Test
+  void porValidar_traeSiRequiereVerificacionYElResultado() throws Exception {
+    OrdenTrabajo comunica = guardarCerrada(Duration.ofHours(1));
+    verificar(operador, comunica, "COMUNICA", null).andExpect(status().isOk());
+    OrdenTrabajo sinVerificar = guardarCerrada(Duration.ofHours(1));
+    OrdenTrabajo reclamo = guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO);
+    OrdenTrabajo preventiva = guardarPreventivaCerrada();
+
+    ResultActions respuesta =
+        mvc.perform(get(POR_VALIDAR).param("size", "100").with(user(jefatura)))
+            .andExpect(status().isOk());
+    assertVerificacion(respuesta, comunica, true, "COMUNICA");
+    assertVerificacion(respuesta, sinVerificar, true, null);
+    assertVerificacion(respuesta, reclamo, false, null);
+    assertVerificacion(respuesta, preventiva, false, null);
+  }
+
+  private static void assertVerificacion(
+      ResultActions respuesta, OrdenTrabajo ot, boolean requiere, String resultado)
+      throws Exception {
+    String fila = "$.contenido[?(@.id == %d)]".formatted(ot.getId());
+    respuesta
+        .andExpect(jsonPath(fila + ".requiereVerificacion").value(contains(requiere)))
+        .andExpect(jsonPath(fila + ".resultadoVerificacion").value(contains(resultado)));
+  }
+
   // --- Detalle de la OT ---
 
   @Test
