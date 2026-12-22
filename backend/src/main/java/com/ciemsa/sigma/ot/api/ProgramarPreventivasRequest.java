@@ -26,6 +26,11 @@ public record ProgramarPreventivasRequest(
     Long idCuadrilla,
     LocalDate fechaEjecucion) {
 
+  /** El largo se mide sin los espacios de los extremos, como en el dominio (#159). */
+  public ProgramarPreventivasRequest {
+    descripcion = descripcion == null ? null : descripcion.strip();
+  }
+
   ProgramarPreventivasCommand aComando() {
     return new ProgramarPreventivasCommand(
         idsInstalacion, descripcion, fechaPrevista, idCuadrilla, fechaEjecucion);

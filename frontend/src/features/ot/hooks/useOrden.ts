@@ -228,8 +228,8 @@ export function useIniciarOrden(id: number) {
  * entre las pendientes sin asignar.
  *
  * Sin respuesta (#147) no se recargan: la tarjeta queda con «Reintentar». Si el primer pedido sí
- * llegó, el reintento recibe «ya está Asignada»; si el técnico puede ver la OT, es de su
- * cuadrilla (si no, el backend responde 403) y la toma se cuenta como hecha.
+ * llegó, el reintento recibe «ya está Asignada». El técnico ve cualquier OT (#112), así que lo que
+ * decide es `puedeOperar`: si es de su cuadrilla, la toma se cuenta como hecha.
  */
 export function useTomarOrden(id: number) {
   const queryClient = useQueryClient()
