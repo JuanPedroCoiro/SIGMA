@@ -27,7 +27,7 @@ public class PorValidarService {
       """
     select new com.ciemsa.sigma.pendientes.FilaOrdenPorValidar(
         o.id, o.numero, o.tipo, inc.prioridad, inc.numero, ins.codigo, ins.nombre, c.nombre,
-        o.cerradaEn, o.fechaLimite, o.observadaEn)
+        o.cerradaEn, o.fechaLimite, o.observadaEn, inc.origen, o.resultadoVerificacion)
     from OrdenTrabajo o
         join Instalacion ins on ins.id = o.idInstalacion
         left join o.incidente inc
