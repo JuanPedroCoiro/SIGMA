@@ -139,9 +139,9 @@ export function estaVencida(orden: OrdenSimulada, ahora: number = Date.now()) {
 
 /**
  * Como OrdenTrabajo.requiereVerificacion (#167): solo las OTs de incidentes detectados por
- * monitoreo llevan la verificación remota.
+ * monitoreo llevan la verificación remota. También la usa «Por verificar» (pendientes.ts).
  */
-function requiereVerificacion(orden: OrdenSimulada) {
+export function requiereVerificacion(orden: OrdenSimulada) {
   return incidenteDe(orden)?.origen === 'MONITOREO'
 }
 

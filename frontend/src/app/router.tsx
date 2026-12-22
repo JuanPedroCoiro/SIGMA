@@ -21,6 +21,7 @@ import { NoEncontradaPage } from './NoEncontradaPage'
 import { RutaProtegida } from './rutas/RutaProtegida'
 import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
+import { PorVerificarPage } from '../features/pendientes/pages/PorVerificarPage'
 import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
 import { PlanificacionPage } from '../features/planificacion/pages/PlanificacionPage'
 import { ReclamoDetallePage } from '../features/reclamos/pages/ReclamoDetallePage'
@@ -44,6 +45,8 @@ export const rutas: RouteObject[] = [
               // Bandeja de reclamos por mensajería (HU-23, CU-23 paso 10).
               { path: 'reclamos', element: <ReclamosPorRevisarPage /> },
               { path: 'reclamos/:id', element: <ReclamoDetallePage /> },
+              // Verificación remota (HU-09, CU-5 3b, #167): los mismos roles que pueden verificar.
+              { path: 'por-verificar', element: <PorVerificarPage /> },
             ],
           },
           {

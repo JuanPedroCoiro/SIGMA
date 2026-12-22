@@ -154,3 +154,19 @@ export type OrdenPorValidar = {
   /** Volvió a cerrarse después de una observación. */
   yaObservada: boolean
 }
+
+/**
+ * Una OT cerrada técnicamente que espera la verificación remota (HU-09, CU-5 3b, #167). Solo las de
+ * incidentes que la llevan: siempre tiene incidente y prioridad.
+ */
+export type OrdenPorVerificar = {
+  id: number
+  numero: string
+  numeroIncidente: string
+  prioridad: Prioridad
+  codigoInstalacion: string
+  nombreInstalacion: string
+  /** null si quedó sin cuadrilla. */
+  nombreCuadrilla: string | null
+  cerradaEn: string
+}
