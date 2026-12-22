@@ -101,6 +101,14 @@
 
 .orden-fotos-agregar {
   margin-top: 0.75rem;
+  /* .campo es una grilla: sin esto, la columna crece hasta el ancho mínimo del selector de archivos
+     del navegador y a 375 px pasa el ancho de la pantalla (#173). */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.orden-fotos-agregar input[type='file'] {
+  max-width: 100%;
+  font: inherit;
 }
 
 /* Video del incidente (#119): ancho completo en el celular, sin pasar de un tamaño cómodo. */
