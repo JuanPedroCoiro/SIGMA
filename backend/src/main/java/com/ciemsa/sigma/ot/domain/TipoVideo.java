@@ -1,5 +1,6 @@
 package com.ciemsa.sigma.ot.domain;
 
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import java.util.Optional;
 
 /**

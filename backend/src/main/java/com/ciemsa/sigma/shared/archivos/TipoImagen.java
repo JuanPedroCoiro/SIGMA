@@ -1,4 +1,4 @@
-package com.ciemsa.sigma.ot.domain;
+package com.ciemsa.sigma.shared.archivos;
 
 import java.util.Optional;
 

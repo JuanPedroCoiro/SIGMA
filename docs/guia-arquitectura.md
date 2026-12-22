@@ -27,7 +27,7 @@ Las flechas de la izquierda marcan quién depende de quién: `api` usa `applicat
 
 ## Backend: paquetes y reglas de dependencia
 
-El código se organiza primero por módulo y después por capa. Los módulos son los siete de la Fig. 19 del anteproyecto, que a su vez siguen los módulos de requerimientos de 1.8. Todos tienen las mismas cuatro capas, aunque alguna quede casi vacía.
+El código se organiza primero por módulo y después por capa. Los módulos son los siete de la Fig. 19 del anteproyecto, que a su vez siguen los módulos de requerimientos de 1.8, más `reclamos`, que se sumó en el sprint 5 con RF-31 y RF-32 (Anexo I). Todos tienen las mismas cuatro capas, aunque alguna quede casi vacía.
 
 ```text
 com.ciemsa.sigma
@@ -37,12 +37,16 @@ com.ciemsa.sigma
 │   ├── domain/             # BaseEntity, DomainException, eventos base
 │   ├── seguridad/          # Spring Security: sesión, hash, roles, UsuarioActual
 │   ├── archivos/           # AlmacenArchivos y sus adaptadores
-│   └── tareas/             # tareas programadas (marcar OTs vencidas)
+│   └── configuracion/      # Clock, zona horaria, tareas programadas (TareasConfig)
 ├── ot/                     # Módulo 2 (núcleo): estructura COMPLETA
 │   ├── api/                # IncidenteController, OrdenTrabajoController, DTOs
 │   ├── application/        # IncidenteService, OrdenTrabajoService
 │   ├── domain/             # Incidente, OrdenTrabajo, EstadoOT, ReglaSLA, eventos
 │   └── infrastructure/     # repositorios Spring Data y adaptadores
+├── reclamos/               # Módulo 8: reclamos por mensajería, estructura COMPLETA
+│   ├── application/        # AbandonoReclamosService (tarea programada)
+│   ├── domain/             # Reclamo, EstadoReclamo, MensajeReclamo, FotoReclamo, eventos
+│   └── infrastructure/     # repositorios Spring Data
 ├── inventario/             # Módulo 4: estructura LIVIANA (ejemplo)
 │   ├── MaterialController.java
 │   ├── MaterialService.java
@@ -67,8 +71,11 @@ Cada paquete se crea cuando una historia lo necesita, no todos de entrada.
 | 5 Pendientes y reportes | `pendientes` | Ninguna: consultas sobre `ot` | RF-16 a RF-19 |
 | 6 Auditoría | `auditoria` | RegistroAuditoria | RF-21 |
 | 7 Administración | `administracion` | Usuario, Cuadrilla | RF-23 a RF-29 (RF-20 está en shared/seguridad) |
+| 8 Reclamos por mensajería | `reclamos` | Reclamo, MensajeReclamo, FotoReclamo | RF-31, RF-32 (Anexo I) |
 
 Las pantallas de alta y edición de instalaciones y equipos (RF-24 a RF-26) están en `administracion`, como en la Fig. 19, pero las entidades son de `activos` y se modifican por su servicio. Los catálogos que usa el cálculo del vencimiento (Organismo, CategoriaFalla, ReglaSLA) quedan en `ot` porque en el MVP se cargan por script y solo los usa ese módulo.
+
+`reclamos` tiene las cuatro capas, como `ot`, porque tiene reglas propias: estados con patrón State (`EstadoReclamo`), la conversación y la propuesta de la IA. Está separado de `ot` para aislar el canal y la IA: un reclamo no es un incidente hasta que el Operador lo convierte, y la conversión pasa por el servicio de `ot` (#187). Cada módulo programa sus propias tareas en su `application`; `TareasConfig` solo las habilita.
 
 | Capa | Contiene | Puede usar | No puede usar |
 | --- | --- | --- | --- |
@@ -711,5 +718,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Lombok en el backend (`@Getter`, `@RequiredArgsConstructor`; sin `@Data` ni `@Setter` en entidades) | Esta guía (#19) |
 | Logs técnicos a stdout, en JSON (ECS) en el servidor, con id de correlación y de usuario; separados de la bitácora | Taller de Deploy (27/10); esta guía, «Logs técnicos (#95)» |
 | Una sola imagen Docker: Spring sirve la API y el frontend desde el mismo origen; configuración por variables de entorno | Taller de Deploy (27/10); esta guía, «Despliegue (#96)» |
+| Módulo `reclamos` (RF-31, RF-32, RNF-12), separado de `ot` para aislar el canal y la IA | Anexo I; esta guía (19/12, #182) |
+| `TipoImagen` en `shared/archivos`: la usan `ot` y `reclamos` | Esta guía (19/12, #182) |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.

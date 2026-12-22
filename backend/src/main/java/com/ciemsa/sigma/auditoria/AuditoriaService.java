@@ -52,6 +52,30 @@ public class AuditoriaService {
             aJson(valorNuevo)));
   }
 
+  /**
+   * Graba una acción que no hizo un usuario de SIGMA sino una persona desde un canal (RECEPCION,
+   * CU-23). En lugar del nombre queda el canal; nunca el id del chat, que es un dato personal.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void registrarDesdeCanal(
+      EntidadAuditada entidad,
+      Long idEntidad,
+      AccionAuditada accion,
+      String canal,
+      Instant fechaHora,
+      Object valorNuevo) {
+    repositorio.save(
+        RegistroAuditoria.de(
+            entidad,
+            idEntidad,
+            accion,
+            null,
+            "Canal " + canal,
+            fechaHora,
+            null,
+            aJson(valorNuevo)));
+  }
+
   /** Más reciente primero si no se pide otro orden; filtros opcionales. */
   @Transactional(readOnly = true)
   public Page<RegistroAuditoriaResponse> listar(
