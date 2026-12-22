@@ -33,7 +33,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 - `activos`: Instalacion, Equipo
 - `ot`: Incidente, OrdenTrabajo, Reprogramacion, Adjunto, Organismo, CategoriaFalla, ReglaSLA
-- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32)
+- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183)
 - `planificacion`
 - `inventario`: Material, MovimientoStock
 - `pendientes`
@@ -59,6 +59,7 @@ Reglas del núcleo:
 - Inyectar `Clock` en lugar de llamar a `LocalDateTime.now()`. Usar las interfaces `UsuarioActual`, `AlmacenArchivos` y `LectorPlanilla`.
 - El cierre de una OT es idempotente.
 - Bitácora (HU-12, `auditoria`): cada acción crítica publica un evento con `idUsuario` y `ocurridoEn`, y `BitacoraListener` lo mapea a un `RegistroAuditoria` en la misma transacción. Para auditar una acción nueva: publicar su evento y mapearlo en el listener. Nunca contraseñas ni hashes en los valores.
+- Canales de mensajería (#183): cada canal es un adaptador de `CanalMensajeria`, elegido por `CanalReclamo`. Los mensajes se procesan fuera del pedido, en un solo hilo (`ProcesadorMensajes`), y le llegan a la conversación por `ReceptorMensajes`. Nunca una transacción abierta mientras se llama al canal. Los repetidos se descartan por `(canal, id_externo)` en `mensaje_recibido`.
 - La lógica de negocio va en servicios y entidades, nunca en los controllers.
 
 ## Frontend
@@ -70,7 +71,7 @@ Reglas del núcleo:
 - REST bajo `/api/v1`, con recursos en plural y kebab-case (`/api/v1/ordenes`, `/api/v1/mis-ots/pendientes-sin-asignar`). Las acciones son subrecursos con `POST` (`/api/v1/ordenes/{id}/asignar`).
 - Errores con `ProblemDetail`.
 - Listados paginados con `?page&size&sort`, respuesta `PageResponse<T>`, 20 por defecto y máximo 100. Los catálogos chicos no se paginan.
-- Seguridad: Spring Security con sesión por cookie + CSRF.
+- Seguridad: Spring Security con sesión por cookie + CSRF. La única ruta sin sesión ni CSRF es el webhook de Telegram (`POST /api/v1/canales/telegram/webhook`), que se autentica con el header secreto.
 
 ## Base de datos
 
@@ -105,4 +106,5 @@ Reglas del núcleo:
 - `ddl-auto=update` o `create`, y SQL fuera de las migraciones.
 - Credenciales en el código: van en `docker/.env`, que no se sube al repo.
 - Datos reales de CIEMSA en el repo (planillas de instalaciones, IPs, ubicaciones, usuarios): el repositorio es público. Solo datos de prueba.
+- El token de Telegram o la URL de su API (que lleva el token) en un log o en una respuesta. En los logs, tampoco el texto de un mensaje ni el nombre, el teléfono o el id del chat de la persona.
 - Keycloak u otro proveedor de identidad externo (descartado en el anteproyecto).

@@ -1,0 +1,10 @@
+{
+  "update_id": 900000012,
+  "edited_message": {
+    "message_id": 11,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000000,
+    "edit_date": 1797000100,
+    "text": "La roja del cruce no prende (editado)"
+  }
+}

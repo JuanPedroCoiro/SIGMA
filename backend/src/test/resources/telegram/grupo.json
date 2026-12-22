@@ -1,0 +1,10 @@
+{
+  "update_id": 900000010,
+  "message": {
+    "message_id": 18,
+    "from": {"id": 4242001, "is_bot": false, "first_name": "Persona"},
+    "chat": {"id": -1001234, "title": "Grupo ficticio", "type": "supergroup"},
+    "date": 1797000080,
+    "text": "hola bot"
+  }
+}

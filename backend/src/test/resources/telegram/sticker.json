@@ -1,0 +1,9 @@
+{
+  "update_id": 900000007,
+  "message": {
+    "message_id": 15,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000050,
+    "sticker": {"file_id": "st-1", "width": 512, "height": 512, "is_animated": false}
+  }
+}

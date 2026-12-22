@@ -1,0 +1,9 @@
+{
+  "update_id": 900000003,
+  "message": {
+    "message_id": 13,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000020,
+    "location": {"latitude": -34.9011119, "longitude": -56.1645001, "horizontal_accuracy": 12.5}
+  }
+}
