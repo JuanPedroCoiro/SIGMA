@@ -44,9 +44,11 @@ com.ciemsa.sigma
 │   ├── domain/             # Incidente, OrdenTrabajo, EstadoOT, ReglaSLA, eventos
 │   └── infrastructure/     # repositorios Spring Data y adaptadores
 ├── reclamos/               # Módulo 8: reclamos por mensajería, estructura COMPLETA
-│   ├── application/        # AbandonoReclamosService (tarea programada)
-│   ├── domain/             # Reclamo, EstadoReclamo, MensajeReclamo, FotoReclamo, eventos
-│   └── infrastructure/     # repositorios Spring Data
+│   ├── api/                # ReclamoController, CanalSimuladoController, WebhookTelegramController
+│   ├── application/        # AbandonoReclamosService, RecepcionMensajesService, ProcesadorMensajes
+│   ├── domain/             # Reclamo, EstadoReclamo, MensajeReclamo, FotoReclamo, eventos;
+│   │                       # CanalMensajeria (puerto), MensajeEntrante, MensajeRecibido
+│   └── infrastructure/     # repositorios Spring Data; telegram/ y simulado/ (adaptadores del canal)
 ├── inventario/             # Módulo 4: estructura LIVIANA (ejemplo)
 │   ├── MaterialController.java
 │   ├── MaterialService.java
@@ -110,6 +112,8 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | Almacenamiento de fotos (`AlmacenArchivos`) | Sí | Disco local en desarrollo, almacenamiento de objetos en la nube (1.11.1). Es el «adaptador de archivos» de la Fig. 19 |
 | Usuario actual (`UsuarioActual`) | Sí | Aísla Spring Security: los servicios piden el usuario y su rol sin depender del framework |
 | Lector de planillas (`LectorPlanilla`) | Sí | La importación de instalaciones (RF-29) acepta XLSX y CSV con la misma salida |
+| Canal de mensajería (`CanalMensajeria`) | Sí | Telegram y el simulado hoy, WhatsApp después (RNF-12): la conversación no sabe por dónde llegó el mensaje. El adaptador se elige por `CanalReclamo` |
+| Receptor de mensajes (`ReceptorMensajes`) | Sí, por ahora | Límite entre el canal (#183) y la conversación (#184). Hoy hay una implementación provisoria que el #184 reemplaza, y los tests del canal la mockean. Es una excepción a «una sola implementación, sin interfaz»: al cerrar el #184 se decide si sigue como interfaz |
 | Fecha y hora actual | Ya existe | Se inyecta `java.time.Clock` para probar vencimientos con fechas fijas |
 | Cálculo del vencimiento | No | Lo resuelve `ReglaSLA` con datos de la base (RNF-9): un organismo nuevo es una fila, no código |
 | Notificaciones | No | El anteproyecto no tiene notificaciones: la OT aparece en «Mis OTs» y las alertas se ven en pantalla |
@@ -117,7 +121,7 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | `IncidenteService`, `OrdenTrabajoService`, etc. | No | Una sola implementación; se prueban con Mockito igual |
 | Mappers | No | MapStruct genera la clase |
 
-`AlmacenArchivos` vive en `shared/archivos` y `LectorPlanilla` en `administracion`; sus implementaciones van en `infrastructure` y se eligen por perfil de Spring (`@Profile("dev")`, `@Profile("prod")`).
+`AlmacenArchivos` vive en `shared/archivos` y `LectorPlanilla` en `administracion`; sus implementaciones van en `infrastructure` y se eligen por perfil de Spring (`@Profile("dev")`, `@Profile("prod")`). Los adaptadores de `CanalMensajeria` van en `reclamos/infrastructure/telegram` y `/simulado`, y se prenden por propiedad, no por perfil (ver «Canales de mensajería»).
 
 ## Patrones de diseño aplicados
 
@@ -506,13 +510,13 @@ Configuración de Spring Security elegida para RF-20 y RNF-3, verificada de punt
 | Bloqueo (CU-12 4c) | 5 intentos fallidos seguidos → 15 min (`sigma.seguridad.duracion-bloqueo`). Lo cuenta `IntentosIngresoListener` con los eventos de Spring Security; la regla está en `Usuario` | `IntentosIngresoListener`, `Usuario` |
 | Orden de los chequeos | Bloqueo antes de la contraseña (423 aunque sea correcta); cuenta desactivada después (solo se revela con la contraseña correcta) | `SecurityConfig.authenticationProvider` |
 | Errores 401 y 403 | Los errores de los filtros pasan por `ManejadorErroresSeguridad` al `GlobalExceptionHandler`: `sin-sesion`, `credenciales`, `cuenta-desactivada`, `usuario-bloqueado` (423), `sin-permiso` y `csrf` | `ManejadorErroresSeguridad` |
-| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping` y `/actuator/health`. El resto de `/api/**` y `/actuator/**` exige sesión. El frontend (`index.html` y sus assets) es público desde #96: no tiene datos, solo pide la API | `SecurityConfig` |
+| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping`, `/actuator/health` y el webhook de Telegram (`POST /api/v1/canales/telegram/webhook`, #183), que se autentica con su header secreto. El resto de `/api/**` y `/actuator/**` exige sesión. El frontend (`index.html` y sus assets) es público desde #96: no tiene datos, solo pide la API | `SecurityConfig` |
 | Usuario actual | Los servicios usan `UsuarioActual` (`id()`, `rol()`), sin depender de Spring Security | `UsuarioActualSesion` |
 
 Reglas para lo que venga:
 
 - Todo endpoint nuevo exige sesión por defecto. Si además depende del rol, lleva `@PreAuthorize` en la clase o en el método, y **los métodos con `@PreAuthorize` o `@Transactional` van `public`**: con métodos de paquete, el proxy puede no aplicarlos, sin ningún aviso. Cada endpoint restringido tiene un test que verifica el 403 con otro rol.
-- Ningún pedido que modifica datos se excluye del CSRF, tampoco el login.
+- Ningún pedido que modifica datos se excluye del CSRF, tampoco el login. La única excepción es el webhook de Telegram (#183): no usa sesión y lo autentica el header `X-Telegram-Bot-Api-Secret-Token`. El CSRF protege los pedidos que se autentican con la cookie del navegador, y un sitio ajeno no puede hacer que un navegador mande ese header a otro origen sin un preflight de CORS, que no habilitamos. Se excluye solo `POST` en esa ruta exacta, y un test verifica que la excepción no alcanza a otras rutas ni métodos.
 - El frontend llama siempre con el `cliente` compartido (envía la cookie y el token). Después del login **y del logout** vuelve a pedir `GET /api/v1/sesion`: así carga el estado real y recibe el token CSRF nuevo, que Spring renueva en los dos casos.
 - La cookie `Secure` en el servidor quedó en el perfil `prod` (#96, ver «Despliegue»).
 - Pendiente: cortar la sesión de un usuario en el momento en que se lo desactiva (fuera del sprint 1).
@@ -537,7 +541,8 @@ Pedido del Taller de Deploy (27/10): en un contenedor no hay dónde entrar a mir
 
 Reglas para lo que venga:
 
-- **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones), que pueden traer datos personales (Ley 18.331). Solo ids, estados y cantidades.
+- **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones, texto de un mensaje), que pueden traer datos personales (Ley 18.331). Tampoco el id del chat de un canal de mensajería, el token de Telegram ni la URL de su API, que lleva el token adentro. Solo ids, estados y cantidades.
+- Las librerías quedan en INFO también en desarrollo: `org.springframework.web.client` en DEBUG imprimiría la URL de Telegram con el token.
 - Para loguear un evento de negocio nuevo, agregar un método en `LogEventosOt` (o en un listener igual en su módulo) con `@TransactionalEventListener(fallbackExecution = true)`. No loguear dentro de la entidad ni del controller.
 - Una excepción que ya maneja `GlobalExceptionHandler` no se loguea de nuevo donde se lanza: el manejador decide el nivel.
 - Usar `@Slf4j` de Lombok y los parámetros de SLF4J (`log.info("OT {} asignada", id)`), nunca la concatenación de strings.
@@ -562,7 +567,8 @@ navegador ──HTTPS──> proxy de la plataforma ──HTTP──> contenedor
 | Imagen | `Dockerfile` en la raíz, en tres etapas: Node compila el frontend, Maven arma el jar con el frontend en `static/`, y la imagen final lleva solo el JRE y el jar. Los tags de las imágenes base son fijos, y la imagen corre con un usuario sin privilegios (`sigma`) | `Dockerfile`, `.dockerignore` |
 | Rutas de React | Una ruta sin extensión que no es de `/api` ni de `/actuator` devuelve `index.html`, así que recargar en `/ordenes/4` no da 404. Un asset que no existe (`/assets/x.js`) sí da 404 | `FrontendConfig` |
 | Perfil | `SPRING_PROFILES_ACTIVE=prod`, ya definido en la imagen: logs en JSON, cookie `Secure` y `forward-headers-strategy=framework`, para que Spring sepa que el proxy recibió el pedido por HTTPS | `application-prod.properties` |
-| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`; para los canales de mensajería (#183), `SIGMA_TELEGRAM_HABILITADO`, `SIGMA_TELEGRAM_TOKEN`, `SIGMA_TELEGRAM_SECRETO` y `SIGMA_CANAL_SIMULADO`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Canal simulado | `SIGMA_CANAL_SIMULADO=true` lo prende en testing, para la demo sin teléfono y el #188. Las respuestas que leyó la demo quedan en memoria y **se pierden al reiniciar**: con cero réplicas mínimas, cada vez que la plataforma apaga el contenedor | Plataforma |
 | Primera Jefatura | Al arrancar, si no hay ninguna Jefatura activa y están las dos variables, se crea con la contraseña hasheada. La contraseña tiene que tener entre 10 y 72 caracteres. El log no muestra ni el correo ni la contraseña. Con una Jefatura activa no hace nada, así que se pueden dejar las variables o borrarlas después del primer arranque | `JefaturaInicial` |
 | Datos de testing | `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/datos-prueba`: esquema y catálogos de prueba. Nunca `db/datos-dev`, porque la contraseña de esos usuarios está publicada en el repo | Variables de la plataforma |
 | Fotos | Volumen persistente montado en `/var/sigma/archivos` (`SIGMA_ARCHIVOS`). Sin volumen, las fotos se pierden con cada despliegue | `Dockerfile`, plataforma |
@@ -579,6 +585,46 @@ Reglas para lo que venga:
 - Nada de estado en el contenedor: los archivos van al volumen y los datos, a la base.
 - Una ruta nueva del backend va bajo `/api/v1`. Si no, `FrontendConfig` la tomaría como una ruta de React.
 
+
+## Canales de mensajería (#183)
+
+SIGMA recibe y contesta los mensajes de una persona sin saber por qué canal llegan (RF-31, RNF-12). Cada canal es un adaptador del puerto `CanalMensajeria`: hoy Telegram y el simulado, y después WhatsApp, sin tocar la conversación. El canal entrega cada mensaje, ya normalizado (`MensajeEntrante`), a `ReceptorMensajes`. Ahí empieza la conversación (#184), que entiende el mensaje y completa el reclamo. Mientras tanto, `ReceptorMensajesProvisorio` contesta «Recibimos tu mensaje.».
+
+```text
+HILO DEL PEDIDO
+  WebhookTelegramController   secreto antes de leer el cuerpo (401) · cuerpo ≤ 1 MB
+    → NormalizadorTelegram    Ignorado / NoEntendido → 200 y fin
+    → RecepcionMensajesService
+        INSERT … ON CONFLICT DO NOTHING en mensaje_recibido (su propia transacción, con commit)
+        repetido → 200 y fin
+        ProcesadorMensajes.encolar · cola llena o app apagándose → borra la marca → 503
+  200 vacío, sin transacción abierta
+
+HILO canal-1 (uno solo: los mensajes salen en el orden en que llegaron)
+  botón       → confirmarEleccion (answerCallbackQuery; si falla, WARN) → ReceptorMensajes
+  no admitido → «Por ahora puedo recibir texto, fotos y tu ubicación.»
+  lo demás    → ReceptorMensajes
+  una excepción → ERROR en el log y sigue con el siguiente
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Puerto | `enviarTexto`, `enviarOpciones` (botones con etiqueta y valor), `pedirUbicacion`, `descargarFoto` (10 MB y tipo por los bytes, `FotoRecibida.de`) y `confirmarEleccion` | `CanalMensajeria` |
+| Selección | Cada adaptador es un bean que existe solo si su canal está prendido por propiedad; `CanalesMensajeria` los toma por `CanalReclamo` | `CanalesMensajeria` |
+| Proceso | Fuera del pedido, en un solo hilo: a esta escala alcanza y asegura el orden por chat. El executor no es un bean (no reemplaza al de Spring Boot). Al apagar, termina lo encolado (hasta 20 s) | `ProcesadorMensajes` |
+| Transacciones | Ninguna abierta mientras se llama al canal. El receptor abre las suyas, cortas, y llama al canal después del commit | `ReceptorMensajes` |
+| Repetidos | En la base, no en memoria, porque Telegram reintenta y la app se reinicia: `(canal, id_externo)` único en `mensaje_recibido`, sin el contenido. Dos pedidos simultáneos encolan uno solo | `MensajeRecibidoRepository` |
+| Retención | Las marcas se borran a los 2 días (`sigma.canales.retencion-ids`): Telegram guarda los updates no entregados hasta 24 horas. La limpieza corre a los 5 minutos de cada arranque y después cada 12 horas, porque con cero réplicas mínimas la app no está prendida a una hora fija | `LimpiezaMensajesRecibidosService` |
+| Caída | Si la app muere de golpe entre el 200 y el proceso, ese mensaje se pierde: la persona no recibe respuesta y vuelve a escribir. Aceptado para el MVP; un apagado normal vacía la cola antes | `ProcesadorMensajes` |
+| Telegram | `RestClient` con timeouts de conexión y de lectura, sin librerías de Telegram. Toda falla pasa a `CanalNoDisponibleException` con el método y el status, sin la excepción original, porque la URL lleva el token | `ClienteTelegram`, `CanalTelegram` |
+| Configuración | `SIGMA_TELEGRAM_HABILITADO`, apagado por defecto. Prendido, la app no arranca sin `SIGMA_TELEGRAM_TOKEN` ni `SIGMA_TELEGRAM_SECRETO`, y el error nombra la variable que falta | `PropiedadesTelegram` |
+| Updates | De los chats privados: texto, foto (la más grande), ubicación y botón (`callback_query`). Se ignoran grupos, canales y editados; lo demás recibe una explicación de qué se puede mandar | `NormalizadorTelegram` |
+| Simulado | `POST /api/v1/canales/simulado/mensajes` (texto, ubicación o botón en JSON; foto en multipart) y `GET /api/v1/canales/simulado/chats/{idChat}/respuestas`, por el mismo camino que Telegram. Operador y Jefatura. Prendido en `dev` y en los tests; en testing, con `SIGMA_CANAL_SIMULADO`. Las respuestas se pierden al reiniciar | `CanalSimulado`, `CanalSimuladoController` |
+
+Reglas para lo que venga:
+
+- Un canal nuevo (WhatsApp) es un adaptador de `CanalMensajeria`, un valor de `CanalReclamo` (con su CHECK en `reclamo` y `mensaje_recibido`) y una entrada que normalice a `MensajeEntrante` y llame a `RecepcionMensajesService.aceptar`.
+- Los tests asíncronos no usan `Thread.sleep`: `ProcesadorMensajes.esperarCola` espera a que se procese todo lo encolado hasta ese momento.
 
 ## Frontend React
 
@@ -691,7 +737,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 - Repositorios genéricos propios sobre Spring Data.
 - Arquitectura hexagonal completa con puertos y adaptadores para todo; solo los puertos de la sección de interfaces.
 - Modelo de dominio separado del modelo JPA.
-- Microservicios, colas de mensajes o CQRS.
+- Microservicios, colas de mensajes o CQRS. El executor de un solo hilo de `ProcesadorMensajes` (#183) no es una cola de mensajes: corre dentro del proceso, sin broker ni otro servicio.
 - Capas "por si acaso" (`Manager`, `Helper`, `Util` con lógica de negocio).
 
 **Atajos que tampoco hacemos** (la otra punta):
@@ -720,5 +766,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Una sola imagen Docker: Spring sirve la API y el frontend desde el mismo origen; configuración por variables de entorno | Taller de Deploy (27/10); esta guía, «Despliegue (#96)» |
 | Módulo `reclamos` (RF-31, RF-32, RNF-12), separado de `ot` para aislar el canal y la IA | Anexo I; esta guía (19/12, #182) |
 | `TipoImagen` en `shared/archivos`: la usan `ot` y `reclamos` | Esta guía (19/12, #182) |
+| Canales de mensajería detrás de `CanalMensajeria`, procesados aparte en un solo hilo, con los repetidos controlados en la base | Esta guía, «Canales de mensajería (#183)» (21/12) |
+| Webhook de Telegram sin sesión ni CSRF, autenticado con el header secreto | Esta guía, «Seguridad (HU-01)» y «Canales de mensajería (#183)» (21/12) |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.
