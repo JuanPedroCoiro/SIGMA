@@ -1,0 +1,9 @@
+{
+  "update_id": 900000009,
+  "message": {
+    "message_id": 17,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000070,
+    "document": {"file_id": "doc-1", "file_name": "planilla.pdf", "mime_type": "application/pdf"}
+  }
+}

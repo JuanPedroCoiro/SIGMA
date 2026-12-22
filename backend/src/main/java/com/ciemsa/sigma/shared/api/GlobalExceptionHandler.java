@@ -2,6 +2,7 @@ package com.ciemsa.sigma.shared.api;
 
 import com.ciemsa.sigma.shared.domain.ConflictoException;
 import com.ciemsa.sigma.shared.domain.DomainException;
+import com.ciemsa.sigma.shared.domain.NoAutenticadoException;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.domain.ReglaNegocioException;
 import com.ciemsa.sigma.shared.domain.ServicioNoDisponibleException;
@@ -58,6 +59,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(ReglaNegocioException.class)
   ProblemDetail reglaNegocio(ReglaNegocioException ex) {
     return negocio(HttpStatus.BAD_REQUEST, "Regla de negocio no cumplida", ex);
+  }
+
+  /**
+   * Una credencial que no es la sesión, como el secreto del webhook de Telegram, falta o no sirve.
+   */
+  @ExceptionHandler(NoAutenticadoException.class)
+  ProblemDetail credencialInvalida(NoAutenticadoException ex) {
+    return negocio(HttpStatus.UNAUTHORIZED, "No autenticado", ex);
   }
 
   /**

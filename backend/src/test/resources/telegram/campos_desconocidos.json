@@ -1,0 +1,12 @@
+{
+  "update_id": 900000013,
+  "campo_nuevo_de_telegram": {"lo_que_sea": [1, 2, 3]},
+  "message": {
+    "message_id": 21,
+    "algo_que_no_existe": true,
+    "chat": {"id": 4242001, "type": "private", "atributo_futuro": "x"},
+    "date": 1797000110,
+    "text": "hola",
+    "entities": [{"type": "bold", "offset": 0, "length": 4, "extra": {"a": 1}}]
+  }
+}

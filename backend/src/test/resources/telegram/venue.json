@@ -1,0 +1,14 @@
+{
+  "update_id": 900000004,
+  "message": {
+    "message_id": 14,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000030,
+    "location": {"latitude": -34.88, "longitude": -56.17},
+    "venue": {
+      "location": {"latitude": -34.88, "longitude": -56.17},
+      "title": "Plaza ficticia",
+      "address": "Calle Inventada 123"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "update_id": 900000002,
+  "message": {
+    "message_id": 12,
+    "from": {"id": 4242001, "is_bot": false, "first_name": "Persona"},
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000010,
+    "photo": [
+      {"file_id": "foto-chica", "file_unique_id": "u1", "file_size": 1200, "width": 90, "height": 67},
+      {"file_id": "foto-grande", "file_unique_id": "u3", "file_size": 98000, "width": 1280, "height": 960},
+      {"file_id": "foto-mediana", "file_unique_id": "u2", "file_size": 22000, "width": 320, "height": 240}
+    ],
+    "caption": "Así está el semáforo"
+  }
+}

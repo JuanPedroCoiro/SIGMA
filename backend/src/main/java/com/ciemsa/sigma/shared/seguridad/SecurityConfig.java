@@ -36,6 +36,13 @@ public class SecurityConfig {
   /** Canal simulado (#183): solo existe si se habilita por propiedad. */
   private static final String CANAL_SIMULADO = "/api/v1/canales/simulado/**";
 
+  /**
+   * Webhook de Telegram (#183): sin sesión ni CSRF, solo ese método y esa ruta exactos. Lo
+   * autentica el header secreto, que controla el controller antes de leer el cuerpo. Un navegador
+   * no puede mandar ese header a otro origen sin un preflight de CORS, que no habilitamos.
+   */
+  private static final String WEBHOOK_TELEGRAM = "/api/v1/canales/telegram/webhook";
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, ManejadorErroresSeguridad manejadorErrores) throws Exception {
@@ -46,6 +53,8 @@ public class SecurityConfig {
                     .requestMatchers("/api/v1/ping", "/actuator/health")
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, SESION)
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, WEBHOOK_TELEGRAM)
                     .permitAll()
                     // CU-5 (#167): el rol se verifica también acá, antes de leer el cuerpo, para
                     // que otro rol reciba 403 aunque el cuerpo sea inválido. @PreAuthorize corre
@@ -81,7 +90,11 @@ public class SecurityConfig {
                     .logoutSuccessHandler(
                         new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
                     .deleteCookies("JSESSIONID"))
-        .csrf(csrf -> csrf.spa())
+        .csrf(
+            csrf ->
+                csrf.spa()
+                    .ignoringRequestMatchers(
+                        PathPatternRequestMatcher.pathPattern(HttpMethod.POST, WEBHOOK_TELEGRAM)))
         .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
         .addFilterAfter(new UsuarioEnLogFilter(), SecurityContextHolderFilter.class)
         .requestCache(RequestCacheConfigurer::disable)
