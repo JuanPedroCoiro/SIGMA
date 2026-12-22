@@ -14,6 +14,7 @@ import com.ciemsa.sigma.ot.domain.CierreTecnico;
 import com.ciemsa.sigma.ot.domain.Incidente;
 import com.ciemsa.sigma.ot.domain.MomentoFoto;
 import com.ciemsa.sigma.ot.domain.MotivoPausa;
+import com.ciemsa.sigma.ot.domain.MotivoReprogramacion;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
@@ -177,7 +178,13 @@ public class GeneradorDatosDemo implements ApplicationRunner {
       // Reasignada: pasa de Sur a Oeste, la cuadrilla de la Ruta 5
       Caso reasignada = registrar(horas(22), OPERADOR_1, "DEV-014", SINCRONIZACION, null);
       asignar(reasignada, horas(20), SUR, hoy);
-      asignar(reasignada, horas(4), OESTE, manana);
+      reprogramar(
+          reasignada,
+          horas(4),
+          OESTE,
+          manana,
+          MotivoReprogramacion.MATERIALES,
+          "Falta un repuesto.");
 
       // «SLA sin definir»: el organismo de DEV-007 no tiene reglas
       registrar(horas(3), OPERADOR_2, "DEV-007", LAMPARA, null);
@@ -287,6 +294,22 @@ public class GeneradorDatosDemo implements ApplicationRunner {
                           tercero,
                           causa))));
       return caso;
+    }
+
+    /** Como asignar, cambiando la fecha de una OT asignada: lleva motivo (RF-10). */
+    private void reprogramar(
+        Caso caso,
+        Duration hace,
+        String cuadrilla,
+        LocalDate fecha,
+        MotivoReprogramacion motivo,
+        String detalle) {
+      paso(
+          hace,
+          JEFATURA,
+          () ->
+              asignacionOtService.asignar(
+                  List.of(caso.idOt()), idCuadrilla(cuadrilla), fecha, motivo, detalle));
     }
 
     private Caso asignar(Caso caso, Duration hace, String cuadrilla, LocalDate fecha) {

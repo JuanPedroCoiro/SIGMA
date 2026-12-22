@@ -3,6 +3,7 @@ package com.ciemsa.sigma.ot.application;
 import com.ciemsa.sigma.administracion.CuadrillaService;
 import com.ciemsa.sigma.administracion.dto.CuadrillaResumen;
 import com.ciemsa.sigma.ot.domain.FechaAnteriorException;
+import com.ciemsa.sigma.ot.domain.MotivoReprogramacion;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
 import com.ciemsa.sigma.ot.domain.TransicionInvalidaException;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
@@ -46,21 +47,31 @@ public class AsignacionOtService {
 
   public List<DetalleOt> asignar(
       Collection<Long> idsOrdenTrabajo, Long idCuadrilla, LocalDate fechaEjecucion) {
+    return asignar(idsOrdenTrabajo, idCuadrilla, fechaEjecucion, null, null);
+  }
+
+  /** El motivo y el detalle valen para las OTs asignadas a las que se les cambia la fecha. */
+  public List<DetalleOt> asignar(
+      Collection<Long> idsOrdenTrabajo,
+      Long idCuadrilla,
+      LocalDate fechaEjecucion,
+      MotivoReprogramacion motivo,
+      String detalle) {
     CuadrillaResumen cuadrilla = cuadrillaActiva(idCuadrilla);
     Instant ahora = Instant.now(clock);
     verificarFecha(fechaEjecucion, ahora);
     List<OrdenTrabajo> ordenes = buscarTodas(idsOrdenTrabajo);
 
+    Long idUsuario = usuarioActual.id();
     for (OrdenTrabajo ot : ordenes) {
       try {
-        ot.asignar(cuadrilla.id(), fechaEjecucion, ahora);
+        ot.asignar(cuadrilla.id(), fechaEjecucion, motivo, detalle, idUsuario, ahora);
       } catch (TransicionInvalidaException ex) {
         throw ex.deLaOt(ot.getNumero());
       }
     }
 
     ordenTrabajoRepository.saveAll(ordenes);
-    Long idUsuario = usuarioActual.id();
     ordenes.forEach(ot -> ot.extraerEventos(idUsuario).forEach(eventos::publishEvent));
     return armadorDetalleOt.armar(ordenes, ahora);
   }

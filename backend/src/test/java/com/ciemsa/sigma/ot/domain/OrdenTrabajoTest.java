@@ -153,11 +153,20 @@ class OrdenTrabajoTest {
     ot.extraerEventos(USUARIO);
     Instant reasignada = INICIO.plusSeconds(3600);
 
-    ot.asignar(8L, FECHA.plusDays(1), reasignada);
+    ot.asignar(8L, FECHA.plusDays(1), MotivoReprogramacion.CLIMA, null, USUARIO, reasignada);
 
     assertThat(ot.extraerEventos(USUARIO))
         .containsExactly(
-            new OrdenAsignada(99L, 7L, 8L, FECHA, FECHA.plusDays(1), USUARIO, reasignada));
+            new OrdenAsignada(
+                99L,
+                7L,
+                8L,
+                FECHA,
+                FECHA.plusDays(1),
+                USUARIO,
+                reasignada,
+                MotivoReprogramacion.CLIMA,
+                null));
   }
 
   @Test
@@ -167,12 +176,21 @@ class OrdenTrabajoTest {
     ReflectionTestUtils.setField(ot, "id", 99L);
     ot.extraerEventos(USUARIO);
 
-    ot.asignar(7L, FECHA.plusDays(2), INICIO.plusSeconds(60));
+    ot.asignar(
+        7L, FECHA.plusDays(2), MotivoReprogramacion.CLIMA, null, USUARIO, INICIO.plusSeconds(60));
 
     assertThat(ot.extraerEventos(USUARIO))
         .containsExactly(
             new OrdenAsignada(
-                99L, 7L, 7L, FECHA, FECHA.plusDays(2), USUARIO, INICIO.plusSeconds(60)));
+                99L,
+                7L,
+                7L,
+                FECHA,
+                FECHA.plusDays(2),
+                USUARIO,
+                INICIO.plusSeconds(60),
+                MotivoReprogramacion.CLIMA,
+                null));
   }
 
   @Test
@@ -784,9 +802,11 @@ class OrdenTrabajoTest {
     OrdenTrabajo ot = correctiva(null);
     ot.asignar(7L, FECHA, INICIO);
 
-    ot.asignar(7L, FECHA.plusDays(1), INICIO.plusSeconds(3600));
+    ot.asignar(
+        7L, FECHA.plusDays(1), MotivoReprogramacion.CLIMA, null, USUARIO, INICIO.plusSeconds(3600));
 
     assertThat(ot.getTramos()).hasSize(1);
+    assertThat(ot.getReprogramaciones()).hasSize(1);
     assertThat(ot.getFechaEjecucion()).isEqualTo(FECHA.plusDays(1));
   }
 

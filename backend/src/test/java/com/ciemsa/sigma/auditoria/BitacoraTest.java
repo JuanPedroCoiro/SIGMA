@@ -142,6 +142,9 @@ class BitacoraTest {
     jdbc.update(
         "DELETE FROM pausa_ot WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion, idInstalacion);
     jdbc.update(
+        "DELETE FROM reprogramacion WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
+        idInstalacion);
+    jdbc.update(
         "DELETE FROM tramo_cuadrilla_ot WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
         idInstalacion);
     jdbc.update("DELETE FROM orden_trabajo WHERE id_instalacion = ?", idInstalacion);
@@ -229,7 +232,18 @@ class BitacoraTest {
     long idOt = registrarIncidente(operador, null).get("ordenTrabajo").get("id").asLong();
 
     asignar(idOt, norte.getId(), MANANA).andExpect(status().isOk());
-    asignar(idOt, sur.getId(), MANANA.plusDays(1)).andExpect(status().isOk());
+    mvc.perform(
+            post("/api/v1/ordenes/asignar")
+                .with(user(jefatura))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"idsOrdenTrabajo": [%d], "idCuadrilla": %d, "fechaEjecucion": "%s",
+                     "motivo": "CLIMA", "detalle": "Alerta naranja"}
+                    """
+                        .formatted(idOt, sur.getId(), MANANA.plusDays(1))))
+        .andExpect(status().isOk());
 
     List<Registro> registros = registros(EntidadAuditada.ORDEN_TRABAJO, idOt);
     assertThat(registros)
@@ -254,6 +268,8 @@ class BitacoraTest {
     assertThat(reasignacion.anterior().get("fechaEjecucion").asString())
         .isEqualTo(MANANA.toString());
     assertThat(reasignacion.nuevo().get("idCuadrilla").asLong()).isEqualTo(sur.getId());
+    assertThat(reasignacion.nuevo().get("motivo").asString()).isEqualTo("CLIMA");
+    assertThat(reasignacion.nuevo().get("detalle").asString()).isEqualTo("Alerta naranja");
   }
 
   @Test
