@@ -262,15 +262,29 @@ export function useTomarOrden(id: number) {
 }
 
 /**
- * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después el técnico ya no la
- * puede abrir (no es de su cuadrilla): la pantalla lo lleva a «Mis OTs».
+ * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después ya no es de su
+ * cuadrilla: la pantalla lleva al técnico a «Mis OTs».
+ *
+ * Si el primer pedido llegó pero se perdió la respuesta (#153), el reintento recibe 403 (la OT ya
+ * no es de la cuadrilla). Desde #112 el técnico puede leer cualquier OT: si está Pendiente y sin
+ * cuadrilla, la liberó el primer intento y se cuenta como hecha, igual que el reintento de tomar.
  */
 export function useLiberarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
     ...SIN_ESPERAR_LA_RED,
-    mutationFn: () => liberarOrden(id),
+    mutationFn: async () => {
+      try {
+        return await liberarOrden(id)
+      } catch (error) {
+        if (obtenerProblemDetail(error)?.status === 403) {
+          const orden = await obtenerOrden(id).catch(() => null)
+          if (orden?.estado === 'PENDIENTE' && orden.cuadrilla === null) return orden
+        }
+        throw error
+      }
+    },
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),
