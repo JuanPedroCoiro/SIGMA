@@ -22,6 +22,7 @@ import { RutaProtegida } from './rutas/RutaProtegida'
 import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
 import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
+import { PlanificacionPage } from '../features/planificacion/pages/PlanificacionPage'
 
 export const rutas: RouteObject[] = [
   { path: '/iniciar-sesion', element: <InicioSesionPage /> },
@@ -66,6 +67,8 @@ export const rutas: RouteObject[] = [
               { path: 'por-validar', element: <PorValidarPage /> },
               // Programar preventivas (HU-06, CU-6): solo la Jefatura.
               { path: 'preventivas/nueva', element: <ProgramarPreventivaPage /> },
+              // Planificación semanal (HU-06, CU-6): solo la Jefatura.
+              { path: 'planificacion', element: <PlanificacionPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },
