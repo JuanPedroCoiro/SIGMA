@@ -110,6 +110,8 @@ function aPorValidar(orden: OrdenSimulada): OrdenPorValidar {
     fechaLimite: orden.fechaLimite,
     cerradaEnPlazo: cumplePlazo(orden),
     yaObservada: Boolean(orden.observacion),
+    requiereVerificacion: requiereVerificacion(orden),
+    resultadoVerificacion: orden.verificacion?.resultado ?? null,
   }
 }
 

@@ -1,5 +1,12 @@
 // Reflejan los DTOs del backend (#43); se escriben a mano hasta tener el OpenAPI.
-import type { EstadoOT, MotivoPausa, Observacion, Prioridad, TipoOT } from '../ot/types'
+import type {
+  EstadoOT,
+  MotivoPausa,
+  Observacion,
+  Prioridad,
+  ResultadoVerificacion,
+  TipoOT,
+} from '../ot/types'
 
 export const CRITERIOS_ORDEN = ['VENCIMIENTO', 'PRIORIDAD', 'CREACION'] as const
 
@@ -153,6 +160,10 @@ export type OrdenPorValidar = {
   cerradaEnPlazo: boolean | null
   /** Volvió a cerrarse después de una observación. */
   yaObservada: boolean
+  /** Si lleva la verificación remota (CU-5 3b, #167): solo las de incidentes de monitoreo. */
+  requiereVerificacion: boolean
+  /** La del último cierre; null si no se verificó. */
+  resultadoVerificacion: ResultadoVerificacion | null
 }
 
 /**
