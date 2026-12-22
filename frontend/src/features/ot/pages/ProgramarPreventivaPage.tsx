@@ -89,8 +89,11 @@ export function ProgramarPreventivaPage() {
           ? (problema.idsInstalacion as number[])
           : []
         const codigos = elegidas.filter((i) => ids.includes(i.id)).map((i) => i.codigo)
+        // Si el backend no dice cuáles (o no coinciden con las elegidas), un mensaje general (#176).
         setErrorInstalaciones(
-          `Ya no están activas: ${codigos.join(', ')}. Quitalas y volvé a intentar.`,
+          codigos.length > 0
+            ? `Ya no están activas: ${codigos.join(', ')}. Quitalas y volvé a intentar.`
+            : 'Alguna de las instalaciones elegidas ya no está activa. Revisá la lista y volvé a intentar.',
         )
         return
       }

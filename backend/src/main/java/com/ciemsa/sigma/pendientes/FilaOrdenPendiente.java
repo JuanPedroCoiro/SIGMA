@@ -23,6 +23,7 @@ public record FilaOrdenPendiente(
     String nombreInstalacion,
     String cuadrilla,
     LocalDate fechaEjecucion,
+    LocalDate fechaPrevista,
     String numeroIncidente,
     MotivoPausa motivoPausa,
     String detallePausa,

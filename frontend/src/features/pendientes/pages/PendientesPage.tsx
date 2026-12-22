@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Paginacion } from '../../../shared/components/Paginacion'
 import { usePaginado } from '../../../shared/hooks/usePaginado'
-import { formatearHoraMontevideo } from '../../../shared/lib/fechas'
+import { formatearFechaMontevideo, formatearHoraMontevideo } from '../../../shared/lib/fechas'
 import {
   ETIQUETA_ESTADO_OT,
   ETIQUETA_MOTIVO,
@@ -259,8 +259,15 @@ type OrdenMarcada = Pick<OrdenPendiente, 'numero' | 'estado' | 'cuadrilla' | 'fe
 
 /** Fecha límite con sus marcas: vencida, detenida por un tercero o sin SLA. */
 function Vencimiento({ orden }: { orden: OrdenPendiente }) {
+  // Las preventivas no tienen SLA: se muestra para cuándo se programaron (#176).
   if (orden.tipo === 'PREVENTIVA') {
-    return <span className="pendientes-secundario">Sin SLA</span>
+    return (
+      <span className="pendientes-secundario">
+        {orden.fechaPrevista
+          ? `Prevista para el ${formatearFechaMontevideo(orden.fechaPrevista)}`
+          : 'Sin SLA'}
+      </span>
+    )
   }
   if (!orden.fechaLimite) {
     return <span className="marca marca-aviso">SLA sin definir</span>

@@ -41,6 +41,8 @@ export type OrdenPendiente = {
   cuadrilla: string | null
   /** Fecha (aaaa-mm-dd) de la asignación; null si no está asignada (#87). */
   fechaEjecucion: string | null
+  /** Fecha prevista (aaaa-mm-dd) de las preventivas; null en las correctivas (#176). */
+  fechaPrevista: string | null
   /** null en las preventivas. */
   numeroIncidente: string | null
   /** null si no está en pausa. */

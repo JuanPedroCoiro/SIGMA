@@ -1,7 +1,11 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http } from 'msw/http'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
-import { hoyEnMontevideo } from '../../shared/lib/fechas'
+import { problema } from '../../mocks/problemas'
+import { servidor } from '../../mocks/servidor'
+import { TIPOS_PROBLEMA } from '../../shared/api/problemDetail'
+import { formatearFechaMontevideo, hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 
 // Programar OTs preventivas (#135, HU-06, CU-6). Datos de la API simulada (src/mocks/datos.ts):
@@ -158,6 +162,30 @@ describe('programar preventivas (HU-06, CU-6)', () => {
     expect(base.ordenes).toHaveLength(ORDENES_INICIALES)
   })
 
+  it('instalacionInvalidaSinCodigosConocidos_muestraUnMensajeGeneral', async () => {
+    // #176: si los ids del 400 no son de las elegidas, no queda «Ya no están activas: .».
+    servidor.use(
+      http.post('/api/v1/ordenes/preventivas', () =>
+        problema(400, TIPOS_PROBLEMA.instalacionInvalida, 'Regla de negocio no cumplida', 'X.', {
+          idsInstalacion: [999],
+        }),
+      ),
+    )
+    renderizarRuta('/preventivas/nueva')
+    await screen.findByRole('heading', { name: 'Programar preventiva' })
+    await agregarPorBusqueda('INST-003')
+    completarTrabajo()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Programar 1 OT' }))
+
+    expect(
+      await screen.findByText(
+        'Alguna de las instalaciones elegidas ya no está activa. Revisá la lista y volvé a intentar.',
+      ),
+    ).toBeVisible()
+    expect(screen.queryByText(/Ya no están activas/)).not.toBeInTheDocument()
+  })
+
   it('programarOtra_vuelveAlFormularioVacio', async () => {
     renderizarRuta('/preventivas/nueva')
     await screen.findByRole('heading', { name: 'Programar preventiva' })
@@ -172,5 +200,51 @@ describe('programar preventivas (HU-06, CU-6)', () => {
     expect(screen.getByLabelText('Trabajo a realizar')).toHaveValue('')
     expect(screen.getByLabelText('Fecha prevista')).toHaveValue('')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Programar' })).toBeEnabled())
+  })
+})
+
+describe('el trabajo de la preventiva en la ficha y la intervención (#176)', () => {
+  const ID_TECNICO = 2
+  const TRABAJO = 'Limpieza de ópticas y ajuste de tiempos'
+
+  /** OT-0001 (Norte, asignada para hoy) pasa a ser una preventiva. */
+  function hacerPreventiva() {
+    Object.assign(orden('OT-0001')!, {
+      idIncidente: null,
+      prioridad: null,
+      inicioSla: null,
+      fechaLimite: null,
+      descripcion: TRABAJO,
+      fechaPrevista: hoyEnMontevideo(),
+    })
+  }
+
+  it('ficha_muestraElTrabajoYLaFechaPrevistaEnLugarDelIncidente', async () => {
+    base.idSesion = ID_JEFATURA
+    hacerPreventiva()
+    renderizarRuta('/ordenes/1')
+
+    const trabajo = await screen.findByRole('region', { name: 'Trabajo a realizar' })
+    expect(trabajo).toHaveTextContent(TRABAJO)
+    expect(trabajo).toHaveTextContent(formatearFechaMontevideo(hoyEnMontevideo()))
+    expect(screen.queryByRole('region', { name: 'Incidente' })).not.toBeInTheDocument()
+  })
+
+  it('intervencion_elTecnicoVeQueTieneQueHacer', async () => {
+    base.idSesion = ID_TECNICO
+    hacerPreventiva()
+    renderizarRuta('/mis-ots/1')
+
+    const trabajo = await screen.findByText('Trabajo a realizar')
+    expect(within(trabajo.parentElement!).getByText(TRABAJO)).toBeVisible()
+    expect(screen.getByText('Fecha prevista')).toBeVisible()
+  })
+
+  it('correctiva_noMuestraLaSeccionDelTrabajo', async () => {
+    base.idSesion = ID_JEFATURA
+    renderizarRuta('/ordenes/1')
+
+    expect(await screen.findByRole('region', { name: 'Incidente' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Trabajo a realizar' })).not.toBeInTheDocument()
   })
 })
