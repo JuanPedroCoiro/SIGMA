@@ -34,6 +34,8 @@ services:
       # Primera Jefatura (JefaturaInicial), desde docker/.env, que no se sube al repo.
       SIGMA_JEFATURA_CORREO: ${SIGMA_JEFATURA_CORREO:-}
       SIGMA_JEFATURA_CONTRASENA: ${SIGMA_JEFATURA_CONTRASENA:-}
+      # Canal simulado de mensajería (#183): true para la demo sin teléfono.
+      SIGMA_CANAL_SIMULADO: ${SIGMA_CANAL_SIMULADO:-false}
     ports:
       - '8081:8080'
     volumes:

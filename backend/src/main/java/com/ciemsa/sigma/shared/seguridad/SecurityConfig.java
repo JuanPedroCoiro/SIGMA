@@ -33,6 +33,9 @@ public class SecurityConfig {
   /** Una OT, para las acciones de CU-5. */
   private static final String ORDENES = "/api/v1/ordenes/*";
 
+  /** Canal simulado (#183): solo existe si se habilita por propiedad. */
+  private static final String CANAL_SIMULADO = "/api/v1/canales/simulado/**";
+
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http, ManejadorErroresSeguridad manejadorErrores) throws Exception {
@@ -51,6 +54,9 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, ORDENES + "/validar", ORDENES + "/observar")
                     .hasRole("JEFATURA")
                     .requestMatchers(HttpMethod.POST, ORDENES + "/verificacion")
+                    .hasAnyRole("OPERADOR", "JEFATURA")
+                    // Canal simulado (#183): igual, el rol antes de leer el cuerpo
+                    .requestMatchers(CANAL_SIMULADO)
                     .hasAnyRole("OPERADOR", "JEFATURA")
                     // La API y el resto de Actuator, con sesión; los permisos por rol, en cada
                     // endpoint. Lo demás es el frontend (#96): index.html, sus assets y las rutas
