@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
  * normalizado y sin repetidos, en el orden en que llegó. Corre en el hilo del proceso de mensajes.
  *
  * <p>No abre transacciones: las dos de {@link TurnoConversacion} son cortas, y todo lo que es red
- * (bajar una foto, contestar) pasa entre medio o después, nunca adentro.
+ * (bajar una foto, el modelo de IA, contestar) pasa entre medio o después, nunca adentro.
  */
 @Slf4j
 @Service
@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class ConversacionService {
 
   private final TurnoConversacion turno;
+  private final InterpreteMensajes interprete;
   private final EnvioRespuestas envio;
 
   public void recibir(MensajeEntrante mensaje, CanalMensajeria canal) {
@@ -34,8 +35,15 @@ public class ConversacionService {
     if (respuesta == null) {
       FotoBajada foto =
           recepcion.bajarFoto() ? bajar((Foto) mensaje.contenido(), canal, recepcion) : null;
+      // Fuera del reintento: aunque la transacción se repita, el modelo se llama una sola vez
+      DatosInterpretados interpretado =
+          recepcion.consulta() == null
+              ? DatosInterpretados.NADA
+              : interprete.interpretar(
+                  recepcion.consulta().texto(), recepcion.consulta().preguntado());
       respuesta =
-          conUnReintento(() -> turno.aplicar(recepcion.idReclamo(), mensaje.contenido(), foto));
+          conUnReintento(
+              () -> turno.aplicar(recepcion.idReclamo(), mensaje.contenido(), foto, interpretado));
     }
     envio.enviar(canal, mensaje.idChat(), recepcion.idReclamo(), respuesta);
   }

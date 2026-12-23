@@ -39,12 +39,12 @@ import org.springframework.web.context.WebApplicationContext;
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
-class CanalSimuladoControllerTest {
+public class CanalSimuladoControllerTest {
 
   static final String SIMULADO = "/api/v1/canales/simulado";
   static final String MENSAJES = SIMULADO + "/mensajes";
   static final String BIENVENIDA = "asistente automático de CIEMSA";
-  static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
+  public static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
 
   @Autowired private WebApplicationContext context;
   @Autowired private ProcesadorMensajes procesador;

@@ -30,9 +30,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -40,9 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Las dos transacciones de cada mensaje (#184): {@link #recibir} lo guarda y {@link #aplicar}
- * completa el reclamo y arma la respuesta. Las llamadas al canal van entre medio, en {@link
- * ConversacionService}. Qué falta preguntar lo decide {@link Reclamo#avanzar}; acá se interpreta lo
- * que mandó la persona según lo que se le había preguntado.
+ * completa el reclamo y arma la respuesta. Las llamadas al canal y al modelo van entre medio, en
+ * {@link ConversacionService}. Qué falta preguntar lo decide {@link Reclamo#avanzar}; acá se
+ * interpreta lo que mandó la persona según lo que se le había preguntado.
  */
 @Service
 @RequiredArgsConstructor
@@ -67,7 +70,13 @@ public class TurnoConversacion {
    * Lo que hay que hacer después de guardar el mensaje. Con {@code respuesta}, la conversación no
    * avanza: solo se contesta (y {@code idReclamo} puede ser null).
    */
-  record Recepcion(Long idReclamo, boolean bajarFoto, RespuestaConversacion respuesta) {}
+  record Recepcion(
+      Long idReclamo, boolean bajarFoto, Consulta consulta, RespuestaConversacion respuesta) {}
+
+  /**
+   * Un texto para el modelo de IA y qué se le había preguntado a la persona; null si es el primero.
+   */
+  record Consulta(String texto, DatoReclamo preguntado) {}
 
   /**
    * Busca la conversación abierta, o abre una, y guarda el mensaje. Si la abierta ya cumplió el
@@ -127,20 +136,23 @@ public class TurnoConversacion {
     boolean bajarFoto =
         mensaje.contenido() instanceof Foto
             && fotos.countByIdReclamo(reclamo.getId()) < FotoReclamo.MAXIMO_POR_RECLAMO;
-    return new Recepcion(reclamo.getId(), bajarFoto, null);
+    return new Recepcion(reclamo.getId(), bajarFoto, consulta(reclamo, mensaje.contenido()), null);
   }
 
   /**
    * Completa el reclamo con lo que mandó la persona y devuelve qué contestarle. {@code foto} es
-   * null si el mensaje no trae una o si ya hay tres.
+   * null si el mensaje no trae una o si ya hay tres; {@code interpretado}, lo que entendió el
+   * modelo, que solo completa datos que faltan.
    */
   @Transactional
   public RespuestaConversacion aplicar(
-      Long idReclamo, ContenidoMensaje contenido, FotoBajada foto) {
+      Long idReclamo,
+      ContenidoMensaje contenido,
+      FotoBajada foto,
+      DatosInterpretados interpretado) {
     Reclamo reclamo = reclamos.findById(idReclamo).orElseThrow();
-    // Todavía no se le preguntó nada
-    boolean primero = mensajes.countByIdReclamoAndAutor(idReclamo, AutorMensaje.SISTEMA) == 0;
-    Aplicacion aplicacion = new Aplicacion(reclamo, primero);
+    boolean primero = sinPreguntas(reclamo);
+    Aplicacion aplicacion = new Aplicacion(reclamo, primero, interpretado);
     if (primero) {
       aplicacion.avisos.add(TextosConversacion.BIENVENIDA);
     }
@@ -169,18 +181,53 @@ public class TurnoConversacion {
   private static final class Aplicacion {
     private final Reclamo reclamo;
     private final boolean primero;
+    private final DatosInterpretados interpretado;
     private final List<String> avisos = new ArrayList<>();
 
     /** Otras palabras para la misma pregunta; null si va la de siempre. */
     private String pregunta;
 
-    private Aplicacion(Reclamo reclamo, boolean primero) {
+    private Aplicacion(Reclamo reclamo, boolean primero, DatosInterpretados interpretado) {
       this.reclamo = reclamo;
       this.primero = primero;
+      this.interpretado = interpretado;
+    }
+
+    /** Los lugares que entendió el modelo: se buscan en la base, nunca se toman como están. */
+    private List<String> menciones() {
+      return Stream.of(interpretado.instalacion(), interpretado.direccion())
+          .filter(Objects::nonNull)
+          .toList();
     }
   }
 
   // --- Recibir ---
+
+  /**
+   * Al modelo se le pregunta solo mientras falta el lugar: en «qué pasó» cualquier texto sirve, y
+   * lo demás se elige con botones.
+   */
+  private Consulta consulta(Reclamo reclamo, ContenidoMensaje contenido) {
+    String texto =
+        switch (contenido) {
+          case Texto(var escrito) -> escrito;
+          case Foto(var _, var leyenda) -> leyenda;
+          default -> null;
+        };
+    if (texto == null || !reclamo.getPaso().esDelLugar() || esInicio(texto)) {
+      return null;
+    }
+    return new Consulta(texto, sinPreguntas(reclamo) ? null : DatoReclamo.DONDE);
+  }
+
+  /** Todavía no se le preguntó nada: es el primer mensaje. */
+  private boolean sinPreguntas(Reclamo reclamo) {
+    return mensajes.countByIdReclamoAndAutor(reclamo.getId(), AutorMensaje.SISTEMA) == 0;
+  }
+
+  private static boolean esInicio(String texto) {
+    return INICIO.matcher(texto.strip()).matches();
+  }
 
   private Reclamo conversacionAbierta(MensajeEntrante mensaje, Instant ahora) {
     Reclamo abierto =
@@ -235,7 +282,7 @@ public class TurnoConversacion {
   }
 
   private static Recepcion soloContestar(Reclamo reclamo, RespuestaConversacion respuesta) {
-    return new Recepcion(reclamo == null ? null : reclamo.getId(), false, respuesta);
+    return new Recepcion(reclamo == null ? null : reclamo.getId(), false, null, respuesta);
   }
 
   private static TipoMensaje tipo(ContenidoMensaje contenido) {
@@ -265,21 +312,27 @@ public class TurnoConversacion {
 
   private void texto(Aplicacion aplicacion, String texto) {
     Reclamo reclamo = aplicacion.reclamo;
-    if (INICIO.matcher(texto.strip()).matches()) {
+    if (esInicio(texto)) {
       return; // repite la pregunta pendiente
     }
     if (aplicacion.primero) {
-      // No responde a ninguna pregunta: solo se reconoce un código escrito
-      tomarLugar(reclamo, instalaciones.buscarPorCodigoEnTexto(texto), texto);
+      primerTexto(aplicacion, texto);
       return;
     }
     switch (reclamo.getPaso()) {
-      case DONDE, ELEGIR_INSTALACION -> buscarLugar(reclamo, texto);
+      case DONDE, ELEGIR_INSTALACION -> {
+        completarQuePaso(aplicacion, texto);
+        buscarLugar(reclamo, aplicacion.menciones(), texto);
+      }
       case UBICACION -> {
         // Con varias no se vuelve a ofrecer la lista: ya dijo que no era ninguna
-        List<InstalacionResponse> encontradas = instalaciones.buscarPorTexto(texto);
-        if (encontradas.size() == 1) {
-          tomar(reclamo, encontradas.getFirst().id());
+        boolean contoQuePaso = completarQuePaso(aplicacion, texto);
+        Optional<Long> unica = unicaInstalacion(aplicacion.menciones(), texto);
+        if (unica.isPresent()) {
+          tomar(reclamo, unica.get());
+        } else if (contoQuePaso && aplicacion.menciones().isEmpty()) {
+          // Contó qué pasó, no dónde: se vuelve a pedir, una vez, porque ese dato ya no falta
+          aplicacion.pregunta = TextosConversacion.DIRECCION_INSUFICIENTE;
         } else if (Reclamo.alcanzaComoDireccion(texto)) {
           reclamo.indicarDireccion(texto);
           avanzar(reclamo);
@@ -288,10 +341,8 @@ public class TurnoConversacion {
         }
       }
       case ELEGIR_CERCANA -> {
-        List<InstalacionResponse> encontradas = instalaciones.buscarPorTexto(texto);
-        if (encontradas.size() == 1) {
-          tomar(reclamo, encontradas.getFirst().id());
-        }
+        completarQuePaso(aplicacion, texto);
+        unicaInstalacion(aplicacion.menciones(), texto).ifPresent(id -> tomar(reclamo, id));
       }
       case QUE_PASO -> {
         if (Reclamo.alcanzaComoDescripcion(texto)) {
@@ -309,35 +360,93 @@ public class TurnoConversacion {
   }
 
   /**
-   * Con una búsqueda anterior, primero prueba sumar lo nuevo («ruta 5» y después «km 35») y, si no
-   * da nada, lo nuevo solo.
+   * No responde a ninguna pregunta: del texto solo se reconoce un código escrito; lo demás, si lo
+   * entendió el modelo.
    */
-  private void buscarLugar(Reclamo reclamo, String texto) {
-    String busqueda = texto;
-    List<InstalacionResponse> encontradas = List.of();
-    if (reclamo.getTextoBusqueda() != null) {
-      busqueda = reclamo.getTextoBusqueda() + " " + texto;
-      encontradas = instalaciones.buscarPorTexto(busqueda);
+  private void primerTexto(Aplicacion aplicacion, String texto) {
+    Reclamo reclamo = aplicacion.reclamo;
+    completarQuePaso(aplicacion, texto);
+    List<InstalacionResponse> porCodigo = instalaciones.buscarPorCodigoEnTexto(texto);
+    if (!porCodigo.isEmpty()) {
+      tomarLugar(reclamo, new Busqueda(texto, porCodigo));
+    } else if (!aplicacion.menciones().isEmpty()) {
+      tomarOPedirUbicacion(reclamo, mejorBusqueda(null, aplicacion.menciones()));
     }
-    if (encontradas.isEmpty()) {
-      busqueda = texto;
-      encontradas = instalaciones.buscarPorTexto(busqueda);
+  }
+
+  /**
+   * Si el modelo entendió que contó qué pasó y ese dato falta, guarda el mensaje entero: las
+   * palabras de la persona, no las del modelo. Nunca pisa lo que ya había.
+   */
+  private static boolean completarQuePaso(Aplicacion aplicacion, String texto) {
+    if (aplicacion.interpretado.quePaso() == null
+        || aplicacion.reclamo.tieneDescripcion()
+        || !Reclamo.alcanzaComoDescripcion(texto)) {
+      return false;
     }
-    if (encontradas.isEmpty()) {
-      reclamo.preguntar(PasoConversacion.UBICACION);
+    aplicacion.reclamo.indicarDescripcion(texto);
+    return true;
+  }
+
+  /** Un texto que se buscó y las instalaciones que coinciden. */
+  private record Busqueda(String texto, List<InstalacionResponse> encontradas) {}
+
+  private void buscarLugar(Reclamo reclamo, List<String> menciones, String texto) {
+    List<InstalacionResponse> porCodigo = instalaciones.buscarPorCodigoEnTexto(texto);
+    if (!porCodigo.isEmpty()) {
+      tomarLugar(reclamo, new Busqueda(texto, porCodigo));
+      return;
+    }
+    List<String> candidatos = new ArrayList<>(menciones);
+    candidatos.add(texto);
+    tomarOPedirUbicacion(reclamo, mejorBusqueda(reclamo.getTextoBusqueda(), candidatos));
+  }
+
+  /**
+   * De los textos, el que deja menos instalaciones. Con una búsqueda anterior, primero prueba
+   * sumarla («ruta 5» y después «km 35») y, si no da nada, el texto solo.
+   */
+  private Optional<Busqueda> mejorBusqueda(String anterior, List<String> candidatos) {
+    return candidatos.stream()
+        .map(
+            texto -> {
+              Busqueda sumada = buscar(anterior == null ? texto : anterior + " " + texto);
+              return anterior == null || !sumada.encontradas().isEmpty() ? sumada : buscar(texto);
+            })
+        .filter(busqueda -> !busqueda.encontradas().isEmpty())
+        .min(Comparator.comparingInt(busqueda -> busqueda.encontradas().size()));
+  }
+
+  private Busqueda buscar(String texto) {
+    return new Busqueda(texto, instalaciones.buscarPorTexto(texto));
+  }
+
+  /** La instalación, si alguno de los textos nombra una sola. */
+  private Optional<Long> unicaInstalacion(List<String> menciones, String texto) {
+    return Stream.concat(Stream.of(texto), menciones.stream())
+        .map(instalaciones::buscarPorTexto)
+        .filter(encontradas -> encontradas.size() == 1)
+        .map(encontradas -> encontradas.getFirst().id())
+        .findFirst();
+  }
+
+  private void tomarOPedirUbicacion(Reclamo reclamo, Optional<Busqueda> busqueda) {
+    if (busqueda.isPresent()) {
+      tomarLugar(reclamo, busqueda.get());
     } else {
-      tomarLugar(reclamo, encontradas, busqueda);
+      reclamo.preguntar(PasoConversacion.UBICACION);
     }
   }
 
   /** Una sola se toma; con varias se pregunta cuál, o un dato más si son demasiadas. */
-  private void tomarLugar(Reclamo reclamo, List<InstalacionResponse> encontradas, String busqueda) {
+  private void tomarLugar(Reclamo reclamo, Busqueda busqueda) {
+    List<InstalacionResponse> encontradas = busqueda.encontradas();
     if (encontradas.size() == 1) {
       tomar(reclamo, encontradas.getFirst().id());
     } else if (encontradas.size() > PreguntasConversacion.MAXIMO_DE_OPCIONES) {
-      reclamo.preguntarPorBusqueda(PasoConversacion.DONDE, busqueda);
-    } else if (!encontradas.isEmpty()) {
-      reclamo.preguntarPorBusqueda(PasoConversacion.ELEGIR_INSTALACION, busqueda);
+      reclamo.preguntarPorBusqueda(PasoConversacion.DONDE, busqueda.texto());
+    } else {
+      reclamo.preguntarPorBusqueda(PasoConversacion.ELEGIR_INSTALACION, busqueda.texto());
     }
   }
 

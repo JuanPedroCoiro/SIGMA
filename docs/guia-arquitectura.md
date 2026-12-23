@@ -113,7 +113,7 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | Usuario actual (`UsuarioActual`) | Sí | Aísla Spring Security: los servicios piden el usuario y su rol sin depender del framework |
 | Lector de planillas (`LectorPlanilla`) | Sí | La importación de instalaciones (RF-29) acepta XLSX y CSV con la misma salida |
 | Canal de mensajería (`CanalMensajeria`) | Sí | Telegram y el simulado hoy, WhatsApp después (RNF-12): la conversación no sabe por dónde llegó el mensaje. El adaptador se elige por `CanalReclamo` |
-| Receptor de mensajes (`ReceptorMensajes`) | Sí, por ahora | Límite entre el canal (#183) y la conversación (#184). Hoy hay una implementación provisoria que el #184 reemplaza, y los tests del canal la mockean. Es una excepción a «una sola implementación, sin interfaz»: al cerrar el #184 se decide si sigue como interfaz |
+| Modelo de IA (`ModeloIA`) | Sí | Simulado hoy, un proveedor real después: la conversación no sabe cuál es ni si hay uno. Se elige por propiedad (`sigma.ia.proveedor`) |
 | Fecha y hora actual | Ya existe | Se inyecta `java.time.Clock` para probar vencimientos con fechas fijas |
 | Cálculo del vencimiento | No | Lo resuelve `ReglaSLA` con datos de la base (RNF-9): un organismo nuevo es una fila, no código |
 | Notificaciones | No | El anteproyecto no tiene notificaciones: la OT aparece en «Mis OTs» y las alertas se ven en pantalla |
@@ -542,6 +542,7 @@ Pedido del Taller de Deploy (27/10): en un contenedor no hay dónde entrar a mir
 Reglas para lo que venga:
 
 - **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones, texto de un mensaje), que pueden traer datos personales (Ley 18.331). Tampoco el id del chat de un canal de mensajería, el token de Telegram ni la URL de su API, que lleva el token adentro. Solo ids, estados y cantidades.
+- La base tampoco los muestra: con `logServerErrorDetail=false` en el driver de PostgreSQL, un error dice qué restricción falló, no los valores. Vale para toda la app. `ProcesadorMensajes` loguea las excepciones con `ExcepcionSinMensaje`: la clase y el stack, sin el mensaje.
 - Las librerías quedan en INFO también en desarrollo: `org.springframework.web.client` en DEBUG imprimiría la URL de Telegram con el token.
 - Para loguear un evento de negocio nuevo, agregar un método en `LogEventosOt` (o en un listener igual en su módulo) con `@TransactionalEventListener(fallbackExecution = true)`. No loguear dentro de la entidad ni del controller.
 - Una excepción que ya maneja `GlobalExceptionHandler` no se loguea de nuevo donde se lanza: el manejador decide el nivel.
@@ -567,7 +568,7 @@ navegador ──HTTPS──> proxy de la plataforma ──HTTP──> contenedor
 | Imagen | `Dockerfile` en la raíz, en tres etapas: Node compila el frontend, Maven arma el jar con el frontend en `static/`, y la imagen final lleva solo el JRE y el jar. Los tags de las imágenes base son fijos, y la imagen corre con un usuario sin privilegios (`sigma`) | `Dockerfile`, `.dockerignore` |
 | Rutas de React | Una ruta sin extensión que no es de `/api` ni de `/actuator` devuelve `index.html`, así que recargar en `/ordenes/4` no da 404. Un asset que no existe (`/assets/x.js`) sí da 404 | `FrontendConfig` |
 | Perfil | `SPRING_PROFILES_ACTIVE=prod`, ya definido en la imagen: logs en JSON, cookie `Secure` y `forward-headers-strategy=framework`, para que Spring sepa que el proxy recibió el pedido por HTTPS | `application-prod.properties` |
-| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`; para los canales de mensajería (#183), `SIGMA_TELEGRAM_HABILITADO`, `SIGMA_TELEGRAM_TOKEN`, `SIGMA_TELEGRAM_SECRETO` y `SIGMA_CANAL_SIMULADO`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`; para los canales de mensajería (#183), `SIGMA_TELEGRAM_HABILITADO`, `SIGMA_TELEGRAM_TOKEN`, `SIGMA_TELEGRAM_SECRETO` y `SIGMA_CANAL_SIMULADO`; para el modelo de IA (#184), `SIGMA_IA_PROVEEDOR`, `SIGMA_IA_TOPE_MENSUAL_USD`, `SIGMA_IA_PRECIO_ENTRADA` y `SIGMA_IA_PRECIO_SALIDA`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
 | Canal simulado | `SIGMA_CANAL_SIMULADO=true` lo prende en testing, para la demo sin teléfono y el #188. Las respuestas que leyó la demo quedan en memoria y **se pierden al reiniciar**: con cero réplicas mínimas, cada vez que la plataforma apaga el contenedor | Plataforma |
 | Primera Jefatura | Al arrancar, si no hay ninguna Jefatura activa y están las dos variables, se crea con la contraseña hasheada. La contraseña tiene que tener entre 10 y 72 caracteres. El log no muestra ni el correo ni la contraseña. Con una Jefatura activa no hace nada, así que se pueden dejar las variables o borrarlas después del primer arranque | `JefaturaInicial` |
 | Datos de testing | `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/datos-prueba`: esquema y catálogos de prueba. Nunca `db/datos-dev`, porque la contraseña de esos usuarios está publicada en el repo | Variables de la plataforma |
@@ -588,7 +589,7 @@ Reglas para lo que venga:
 
 ## Canales de mensajería (#183)
 
-SIGMA recibe y contesta los mensajes de una persona sin saber por qué canal llegan (RF-31, RNF-12). Cada canal es un adaptador del puerto `CanalMensajeria`: hoy Telegram y el simulado, y después WhatsApp, sin tocar la conversación. El canal entrega cada mensaje, ya normalizado (`MensajeEntrante`), a `ReceptorMensajes`. Ahí empieza la conversación (#184), que entiende el mensaje y completa el reclamo. Mientras tanto, `ReceptorMensajesProvisorio` contesta «Recibimos tu mensaje.».
+SIGMA recibe y contesta los mensajes de una persona sin saber por qué canal llegan (RF-31, RNF-12). Cada canal es un adaptador del puerto `CanalMensajeria`: hoy Telegram y el simulado, y después WhatsApp, sin tocar la conversación. El canal entrega cada mensaje, ya normalizado (`MensajeEntrante`), a `ConversacionService` (sección siguiente), que lo entiende y completa el reclamo.
 
 ```text
 HILO DEL PEDIDO
@@ -601,9 +602,9 @@ HILO DEL PEDIDO
   200 vacío, sin transacción abierta
 
 HILO canal-1 (uno solo: los mensajes salen en el orden en que llegaron)
-  botón       → confirmarEleccion (answerCallbackQuery; si falla, WARN) → ReceptorMensajes
+  botón       → confirmarEleccion (answerCallbackQuery; si falla, WARN) → ConversacionService
   no admitido → «Por ahora puedo recibir texto, fotos y tu ubicación.»
-  lo demás    → ReceptorMensajes
+  lo demás    → ConversacionService
   una excepción → ERROR en el log y sigue con el siguiente
 ```
 
@@ -612,7 +613,7 @@ HILO canal-1 (uno solo: los mensajes salen en el orden en que llegaron)
 | Puerto | `enviarTexto`, `enviarOpciones` (botones con etiqueta y valor), `pedirUbicacion`, `descargarFoto` (10 MB y tipo por los bytes, `FotoRecibida.de`) y `confirmarEleccion` | `CanalMensajeria` |
 | Selección | Cada adaptador es un bean que existe solo si su canal está prendido por propiedad; `CanalesMensajeria` los toma por `CanalReclamo` | `CanalesMensajeria` |
 | Proceso | Fuera del pedido, en un solo hilo: a esta escala alcanza y asegura el orden por chat. El executor no es un bean (no reemplaza al de Spring Boot). Al apagar, termina lo encolado (hasta 20 s) | `ProcesadorMensajes` |
-| Transacciones | Ninguna abierta mientras se llama al canal. El receptor abre las suyas, cortas, y llama al canal después del commit | `ReceptorMensajes` |
+| Transacciones | Ninguna abierta mientras se llama al canal. La conversación abre las suyas, cortas, y llama al canal después del commit | `ConversacionService` |
 | Repetidos | En la base, no en memoria, porque Telegram reintenta y la app se reinicia: `(canal, id_externo)` único en `mensaje_recibido`, sin el contenido. Dos pedidos simultáneos encolan uno solo | `MensajeRecibidoRepository` |
 | Retención | Las marcas se borran a los 2 días (`sigma.canales.retencion-ids`): Telegram guarda los updates no entregados hasta 24 horas. La limpieza corre a los 5 minutos de cada arranque y después cada 12 horas, porque con cero réplicas mínimas la app no está prendida a una hora fija | `LimpiezaMensajesRecibidosService` |
 | Caída | Si la app muere de golpe entre el 200 y el proceso, ese mensaje se pierde: la persona no recibe respuesta y vuelve a escribir. Aceptado para el MVP; un apagado normal vacía la cola antes | `ProcesadorMensajes` |
@@ -625,6 +626,44 @@ Reglas para lo que venga:
 
 - Un canal nuevo (WhatsApp) es un adaptador de `CanalMensajeria`, un valor de `CanalReclamo` (con su CHECK en `reclamo` y `mensaje_recibido`) y una entrada que normalice a `MensajeEntrante` y llame a `RecepcionMensajesService.aceptar`.
 - Los tests asíncronos no usan `Thread.sleep`: `ProcesadorMensajes.esperarCola` espera a que se procese todo lo encolado hasta ese momento.
+
+## Conversación guiada (#184)
+
+Una persona deja un reclamo completo por chat: dónde es, qué pasó y, si quiere, fotos (HU-22, CU-23, RF-31). **El backend decide qué falta y qué preguntar.** El modelo de IA solo interpreta lo que la persona escribe, y sin modelo todo funciona igual con preguntas fijas.
+
+```text
+HILO canal-1 · ConversacionService.recibir
+  ┌ TX 1 · TurnoConversacion.recibir
+  │   conversación abierta del chat, o una nueva · guarda el mensaje
+  └ COMMIT
+  sin transacción   foto → canal.descargarFoto
+                    texto, si falta el lugar → InterpreteMensajes
+                      tapa datos → ¿queda tope? → ModeloIA (8 s) → suma el uso → valida
+  ┌ TX 2 · TurnoConversacion.aplicar
+  │   aplica los datos · Reclamo.avanzar · «Sí, enviar» → POR_REVISAR + ReclamoRecibido
+  └ COMMIT
+  sin transacción   EnvioRespuestas → canal (un reintento)
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Pasos | `Reclamo.avanzar` va al primer dato que falta: lugar, qué pasó, fotos, resumen. Por eso lo que ya se sabe se saltea solo, y «Corregir» vuelve al resumen sin código aparte | `Reclamo`, `PasoConversacion` |
+| Botones | El valor lleva el reclamo, el turno y la acción. El turno sube con cada pregunta o dato nuevo: un «Sí, enviar» viejo no confirma datos que la persona no vio. Un «sí» escrito tampoco confirma | `EleccionBoton` |
+| Lugar | Por código, por palabras (nombre, ruta y dirección) o por ubicación, con las instalaciones activas a menos de 2 km (`sigma.reclamos.distancia-maxima-metros`). Si no aparece, queda la dirección o la ubicación sin instalación | `InstalacionService`, `TurnoConversacion` |
+| Límites | 15 mensajes por conversación y 30 minutos sin escribir: después, `ABANDONADO` | `Reclamo` |
+| Concurrencia | Cada transacción se repite una vez ante un choque, sin volver a bajar la foto ni a llamar al modelo | `ConversacionService` |
+| Envío | Un reintento si no hubo respuesta o con 5xx, ninguno con 4xx. Si falla, WARN con el id del reclamo: el reclamo ya está guardado, y `/start` repite la pregunta | `EnvioRespuestas` |
+| Modelo | Se llama solo con un texto o una leyenda, mientras falta el lugar. Devuelve tres textos (`instalacion`, `direccion`, `quePaso`), que se buscan en la base o solo completan lo que falta. De «qué pasó» se guardan las palabras de la persona, no las del modelo | `ModeloIA`, `TurnoConversacion` |
+| Falla del modelo | Sin respuesta en 8 s en total, con error o con un JSON que no cumple: WARN y se sigue con las preguntas fijas. Sin reintentos, porque hay un solo hilo | `InterpreteMensajes`, `LectorRespuestaModelo` |
+| Datos personales | Antes de llamar se tapan correos, teléfonos y cédulas, sin tocar los códigos de instalación. Nunca se mandan el chat, el nombre ni el teléfono. **Límite:** un nombre escrito en medio del texto no se reconoce; por eso la bienvenida pide no ponerlo | `EnmascaradorDatosPersonales` |
+| Gasto | Tope mensual (5 USD por defecto, mes de Montevideo) que se controla antes de cada llamada: se puede pasar, como mucho, por una. Al llegar, un solo WARN en el mes y preguntas fijas. Una llamada que falla suma con 0 tokens | `GastoModeloService`, `uso_modelo_ia` |
+| Configuración | `SIGMA_IA_PROVEEDOR`: `ninguno` (por defecto) o `simulado` (en `dev`). Un valor mal escrito no deja arrancar la app | `PropiedadesIa` |
+
+Reglas para lo que venga:
+
+- Un proveedor real es un adaptador de `ModeloIA` en `infrastructure/ia` y un valor de `PropiedadesIa.Proveedor`. Toda falla pasa a `ModeloNoDisponibleException`, sin la excepción original. Con precios en 0 el tope nunca corta: hay que exigirlos.
+- Antes de prender un proveedor real, sumar a la bienvenida que un tercero procesa el texto y revisar la transferencia de datos al exterior (Ley 18.331).
+- Los textos que ve la persona van todos en `TextosConversacion`.
 
 ## Frontend React
 
@@ -767,6 +806,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Módulo `reclamos` (RF-31, RF-32, RNF-12), separado de `ot` para aislar el canal y la IA | Anexo I; esta guía (19/12, #182) |
 | `TipoImagen` en `shared/archivos`: la usan `ot` y `reclamos` | Esta guía (19/12, #182) |
 | Canales de mensajería detrás de `CanalMensajeria`, procesados aparte en un solo hilo, con los repetidos controlados en la base | Esta guía, «Canales de mensajería (#183)» (21/12) |
+| El backend decide los pasos de la conversación y el modelo de IA solo interpreta, detrás de `ModeloIA`, con tope de gasto y datos personales tapados | Esta guía, «Conversación guiada (#184)» (22/12) |
 | Webhook de Telegram sin sesión ni CSRF, autenticado con el header secreto | Esta guía, «Seguridad (HU-01)» y «Canales de mensajería (#183)» (21/12) |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.

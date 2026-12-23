@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.ciemsa.sigma.reclamos.application.TurnoConversacion.Consulta;
 import com.ciemsa.sigma.reclamos.application.TurnoConversacion.Recepcion;
 import com.ciemsa.sigma.reclamos.domain.CanalMensajeria;
 import com.ciemsa.sigma.reclamos.domain.CanalNoDisponibleException;
@@ -28,18 +29,22 @@ class ConversacionServiceTest {
   private static final MensajeEntrante MENSAJE =
       new MensajeEntrante(
           CanalReclamo.SIMULADO, "chat-1", "ext-1", Instant.EPOCH, new Texto("hola"));
-  private static final Recepcion RECIBIDO = new Recepcion(5L, false, null);
+  private static final Recepcion RECIBIDO =
+      new Recepcion(5L, false, new Consulta("hola", null), null);
   private static final RespuestaConversacion PREGUNTA = RespuestaConversacion.texto("¿Qué pasó?");
 
   private final TurnoConversacion turno = mock(TurnoConversacion.class);
+  private final InterpreteMensajes interprete = mock(InterpreteMensajes.class);
   private final CanalMensajeria canal = mock(CanalMensajeria.class);
   private final ConversacionService servicio =
-      new ConversacionService(turno, new EnvioRespuestas());
+      new ConversacionService(turno, interprete, new EnvioRespuestas());
 
   @BeforeEach
   void setUp() {
     when(turno.recibir(MENSAJE)).thenReturn(RECIBIDO);
-    when(turno.aplicar(5L, MENSAJE.contenido(), null)).thenReturn(PREGUNTA);
+    when(interprete.interpretar("hola", null)).thenReturn(DatosInterpretados.NADA);
+    when(turno.aplicar(5L, MENSAJE.contenido(), null, DatosInterpretados.NADA))
+        .thenReturn(PREGUNTA);
   }
 
   @Test
@@ -65,6 +70,18 @@ class ConversacionServiceTest {
   }
 
   @Test
+  void aplicar_seRepite_elModeloSeLlamaUnaSolaVez() {
+    when(turno.aplicar(5L, MENSAJE.contenido(), null, DatosInterpretados.NADA))
+        .thenThrow(new ObjectOptimisticLockingFailureException("Reclamo", 5L))
+        .thenReturn(PREGUNTA);
+
+    servicio.recibir(MENSAJE, canal);
+
+    verify(interprete, times(1)).interpretar("hola", null);
+    verify(canal).enviarTexto("chat-1", "¿Qué pasó?");
+  }
+
+  @Test
   void recibir_fallaDosVeces_noInsiste() {
     when(turno.recibir(MENSAJE))
         .thenThrow(new ObjectOptimisticLockingFailureException("Reclamo", 5L));
@@ -72,7 +89,7 @@ class ConversacionServiceTest {
     assertThatThrownBy(() -> servicio.recibir(MENSAJE, canal))
         .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     verify(turno, times(2)).recibir(MENSAJE);
-    verify(turno, times(0)).aplicar(any(), any(), any());
+    verify(turno, times(0)).aplicar(any(), any(), any(), any());
   }
 
   @ParameterizedTest(name = "status {0} → {1} envíos")
