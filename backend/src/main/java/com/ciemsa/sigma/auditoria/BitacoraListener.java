@@ -416,7 +416,7 @@ class BitacoraListener {
   // --- Reclamos (CU-23) ---
 
   /**
-   * Sin usuario: lo abre la persona desde el canal. Ni el id del chat ni el texto (datos
+   * Sin usuario: lo confirma la persona desde el canal. Ni el id del chat ni el texto (datos
    * personales).
    */
   @EventListener
@@ -427,7 +427,7 @@ class BitacoraListener {
         RECEPCION,
         e.canal().name(),
         e.ocurridoEn(),
-        valores("canal", e.canal(), "estado", EstadoReclamo.EN_CONVERSACION));
+        valores("canal", e.canal(), "estado", EstadoReclamo.POR_REVISAR));
   }
 
   /** Con la propuesta de la IA y la decisión del Operador, para poder compararlas (RF-32). */

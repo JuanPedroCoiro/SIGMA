@@ -1,5 +1,6 @@
 package com.ciemsa.sigma.reclamos.api;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -33,17 +34,17 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 /**
- * Canal simulado de punta a punta (#183): pedido, repetidos en la base, proceso asíncrono, receptor
- * provisorio y respuesta guardada en memoria. Sin {@code Thread.sleep}: se espera la cola.
+ * Canal simulado de punta a punta (#183): pedido, repetidos en la base, proceso asíncrono,
+ * conversación (#184) y respuesta guardada en memoria. Sin {@code Thread.sleep}: se espera la cola.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
-class CanalSimuladoControllerTest {
+public class CanalSimuladoControllerTest {
 
   static final String SIMULADO = "/api/v1/canales/simulado";
   static final String MENSAJES = SIMULADO + "/mensajes";
-  static final String RECIBIMOS = "Recibimos tu mensaje.";
-  static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
+  static final String BIENVENIDA = "asistente automático de CIEMSA";
+  public static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
 
   @Autowired private WebApplicationContext context;
   @Autowired private ProcesadorMensajes procesador;
@@ -58,7 +59,7 @@ class CanalSimuladoControllerTest {
   }
 
   @Test
-  void texto_contestaElReceptorProvisorio() throws Exception {
+  void texto_empiezaLaConversacion() throws Exception {
     enviar("{\"idChat\":\"%s\",\"texto\":\"hola\"}".formatted(chat))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.repetido").value(false))
@@ -67,8 +68,8 @@ class CanalSimuladoControllerTest {
     respuestas()
         .andExpect(status().isOk())
         .andExpect(jsonPath("$", hasSize(1)))
-        .andExpect(jsonPath("$[0].tipo").value("TEXTO"))
-        .andExpect(jsonPath("$[0].texto").value(RECIBIMOS));
+        .andExpect(jsonPath("$[0].tipo").value("PEDIDO_UBICACION"))
+        .andExpect(jsonPath("$[0].texto").value(containsString(BIENVENIDA)));
   }
 
   @Test
@@ -76,14 +77,14 @@ class CanalSimuladoControllerTest {
     enviar("{\"idChat\":\"%s\",\"latitud\":-34.9,\"longitud\":-56.16}".formatted(chat))
         .andExpect(status().isAccepted());
 
-    respuestas().andExpect(jsonPath("$[0].texto").value(RECIBIMOS));
+    respuestas().andExpect(jsonPath("$[0].texto").value(containsString(BIENVENIDA)));
   }
 
   @Test
   void boton_contesta() throws Exception {
     enviar("{\"idChat\":\"%s\",\"boton\":\"SI\"}".formatted(chat)).andExpect(status().isAccepted());
 
-    respuestas().andExpect(jsonPath("$[0].texto").value(RECIBIMOS));
+    respuestas().andExpect(jsonPath("$[0].texto").value(containsString("ya no está vigente")));
   }
 
   @Test
@@ -97,7 +98,7 @@ class CanalSimuladoControllerTest {
                 .with(csrf()))
         .andExpect(status().isAccepted());
 
-    respuestas().andExpect(jsonPath("$[0].texto").value(RECIBIMOS));
+    respuestas().andExpect(jsonPath("$[0].texto").value(containsString(BIENVENIDA)));
   }
 
   @Test

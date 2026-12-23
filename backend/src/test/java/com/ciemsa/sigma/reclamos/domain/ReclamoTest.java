@@ -11,7 +11,9 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ReclamoTest {
@@ -146,14 +148,179 @@ class ReclamoTest {
     assertThat(reclamo.getDetalleDescarte()).isEqualTo("Ya reparado");
   }
 
+  // --- Conversación (#184) ---
+
+  private static final BigDecimal LATITUD = new BigDecimal("-34.900000");
+  private static final BigDecimal LONGITUD = new BigDecimal("-56.160000");
+
+  @Test
+  void iniciar_empiezaPreguntandoDonde() {
+    assertThat(nuevo().getPaso()).isEqualTo(PasoConversacion.DONDE);
+  }
+
+  @Test
+  void avanzar_vaAlPrimerDatoQueFalta() {
+    Reclamo reclamo = nuevo();
+
+    reclamo.avanzar(0);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.DONDE);
+
+    reclamo.indicarInstalacion(10L);
+    reclamo.avanzar(0);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.QUE_PASO);
+
+    reclamo.indicarDescripcion("Está apagado");
+    reclamo.avanzar(0);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.FOTO);
+
+    reclamo.cerrarFotos();
+    reclamo.avanzar(0);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.RESUMEN);
+  }
+
+  @Test
+  void avanzar_conTodosLosDatos_salteaLosPasosCumplidos() {
+    Reclamo reclamo = nuevo();
+    reclamo.indicarDescripcion("Está apagado");
+    reclamo.indicarUbicacion(LATITUD, LONGITUD);
+
+    reclamo.avanzar(2);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.FOTO);
+
+    reclamo.avanzar(FotoReclamo.MAXIMO_POR_RECLAMO);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.RESUMEN);
+  }
+
+  @ParameterizedTest
+  @EnumSource(DatoReclamo.class)
+  void corregir_preguntaSoloEseDatoYVuelveAlResumen(DatoReclamo dato) {
+    Reclamo reclamo = enResumen();
+
+    reclamo.corregir(dato);
+    reclamo.avanzar(0);
+
+    switch (dato) {
+      case DONDE -> {
+        assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.DONDE);
+        assertThat(reclamo.tieneLugar()).isFalse();
+        assertThat(reclamo.getDescripcion()).isEqualTo("Está apagado");
+        reclamo.indicarDireccion("Av. Italia y Comercio");
+      }
+      case QUE_PASO -> {
+        assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.QUE_PASO);
+        assertThat(reclamo.getIdInstalacion()).isEqualTo(10L);
+        reclamo.indicarDescripcion("La roja no prende");
+      }
+      case FOTOS -> {
+        assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.FOTO);
+        reclamo.cerrarFotos();
+      }
+    }
+    reclamo.avanzar(0);
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.RESUMEN);
+  }
+
+  @Test
+  void indicarInstalacion_reemplazaLaDireccionYConservaLaUbicacion() {
+    Reclamo reclamo = nuevo();
+    reclamo.indicarUbicacion(LATITUD, LONGITUD);
+    reclamo.indicarDireccion("Av. Italia y Comercio");
+
+    reclamo.indicarInstalacion(10L);
+
+    assertThat(reclamo.getDireccion()).isNull();
+    assertThat(reclamo.getLatitud()).isEqualTo(LATITUD);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "  ?  ", "no", "12345"})
+  void indicarDireccion_queNoAlcanza_rechaza(String texto) {
+    assertThatThrownBy(() -> nuevo().indicarDireccion(texto))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "??", "ok", "123456", "\uD83D\uDC4D"})
+  void indicarDescripcion_queNoAlcanza_rechaza(String texto) {
+    assertThatThrownBy(() -> nuevo().indicarDescripcion(texto))
+        .isInstanceOf(ReglaNegocioException.class);
+  }
+
+  @Test
+  void indicarDescripcion_larga_seCortaSinPartirUnEmoji() {
+    Reclamo reclamo = nuevo();
+
+    reclamo.indicarDescripcion("a".repeat(Reclamo.LARGO_DESCRIPCION - 1) + "\uD83D\uDC4D");
+
+    assertThat(reclamo.getDescripcion()).isEqualTo("a".repeat(Reclamo.LARGO_DESCRIPCION - 1));
+  }
+
+  // --- Botones: valen solo los de la última pregunta ---
+
+  static Stream<Consumer<Reclamo>> cambiosEnElResumen() {
+    return Stream.of(
+        Reclamo::registrarFoto,
+        r -> r.indicarUbicacion(LATITUD, LONGITUD),
+        r -> r.indicarInstalacion(11L),
+        r -> r.indicarDescripcion("Otra cosa"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("cambiosEnElResumen")
+  void boton_delResumenAnterior_dejaDeValerSiCambiaUnDato(Consumer<Reclamo> cambio) {
+    Reclamo reclamo = enResumen();
+    EleccionBoton anterior = EleccionBoton.de(reclamo, AccionBoton.ENVIAR);
+    assertThat(anterior.vigenteEn(reclamo)).isTrue();
+
+    cambio.accept(reclamo);
+    reclamo.avanzar(1);
+
+    assertThat(reclamo.getPaso()).isEqualTo(PasoConversacion.RESUMEN);
+    assertThat(anterior.vigenteEn(reclamo)).isFalse();
+    assertThat(EleccionBoton.de(reclamo, AccionBoton.ENVIAR).vigenteEn(reclamo)).isTrue();
+  }
+
+  @Test
+  void boton_deOtroPasoReclamoOEstado_noVale() {
+    Reclamo reclamo = enResumen();
+    EleccionBoton enviar = EleccionBoton.de(reclamo, AccionBoton.ENVIAR);
+
+    assertThat(EleccionBoton.de(reclamo, AccionBoton.LISTO).vigenteEn(reclamo)).isFalse();
+    assertThat(
+            new EleccionBoton(99L, reclamo.getTurno(), AccionBoton.ENVIAR, null).vigenteEn(reclamo))
+        .isFalse();
+    reclamo.confirmar(AHORA);
+    assertThat(enviar.vigenteEn(reclamo)).isFalse();
+  }
+
+  private static Reclamo nuevo() {
+    Reclamo reclamo = Reclamo.iniciar(CanalReclamo.TELEGRAM, "12345", AHORA);
+    ReflectionTestUtils.setField(reclamo, "id", 5L);
+    return reclamo;
+  }
+
+  private static Reclamo enResumen() {
+    Reclamo reclamo = nuevo();
+    reclamo.indicarInstalacion(10L);
+    reclamo.indicarDescripcion("Está apagado");
+    reclamo.cerrarFotos();
+    reclamo.avanzar(0);
+    return reclamo;
+  }
+
   // --- Transiciones inválidas: cada estado admite solo las suyas ---
 
   static Stream<Arguments> transicionesInvalidas() {
     Consumer<Reclamo> confirmar = r -> r.confirmar(AHORA);
+    Consumer<Reclamo> escribir = r -> r.registrarMensaje(AHORA);
+    Consumer<Reclamo> describir = r -> r.indicarDescripcion("Está apagado");
     Consumer<Reclamo> abandonar = r -> r.abandonar(AHORA);
     Consumer<Reclamo> convertir = r -> r.convertir(INCIDENTE, OPERADOR, AHORA);
     Consumer<Reclamo> descartar = r -> r.descartar(MotivoDescarte.BROMA, null, OPERADOR, AHORA);
     return Stream.of(
+        Arguments.of(EstadoReclamo.POR_REVISAR, "cargar datos", escribir),
+        Arguments.of(EstadoReclamo.POR_REVISAR, "cargar datos", describir),
+        Arguments.of(EstadoReclamo.ABANDONADO, "cargar datos", describir),
         Arguments.of(EstadoReclamo.EN_CONVERSACION, "convertir", convertir),
         Arguments.of(EstadoReclamo.EN_CONVERSACION, "descartar", descartar),
         Arguments.of(EstadoReclamo.POR_REVISAR, "confirmar", confirmar),

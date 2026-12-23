@@ -47,6 +47,7 @@ class BitacoraReclamoTest {
     assertThat(fila.get("id_usuario")).isNull();
     assertThat(fila.get("nombre_usuario")).isEqualTo("Canal TELEGRAM");
     assertThat(fila.get("canal")).isEqualTo("TELEGRAM");
+    assertThat(fila.get("estado")).isEqualTo("POR_REVISAR");
   }
 
   @Test
@@ -93,6 +94,7 @@ class BitacoraReclamoTest {
     return jdbc.queryForMap(
         "SELECT id_usuario, nombre_usuario,"
             + " valor_nuevo::jsonb ->> 'canal' AS canal,"
+            + " valor_nuevo::jsonb ->> 'estado' AS estado,"
             + " valor_nuevo::jsonb #>> '{propuesta,idCategoriaFalla}' AS propuesta_categoria,"
             + " valor_nuevo::jsonb #>> '{decision,idCategoriaFalla}' AS decision_categoria,"
             + " valor_nuevo::jsonb #>> '{decision,motivo}' AS motivo"

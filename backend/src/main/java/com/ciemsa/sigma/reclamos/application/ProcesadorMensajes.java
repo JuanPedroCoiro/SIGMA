@@ -5,6 +5,7 @@ import com.ciemsa.sigma.reclamos.domain.CanalNoDisponibleException;
 import com.ciemsa.sigma.reclamos.domain.ContenidoMensaje.BotonElegido;
 import com.ciemsa.sigma.reclamos.domain.ContenidoMensaje.NoAdmitido;
 import com.ciemsa.sigma.reclamos.domain.MensajeEntrante;
+import com.ciemsa.sigma.shared.logs.ExcepcionSinMensaje;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -22,7 +23,7 @@ import org.springframework.stereotype.Component;
 /**
  * Procesa los mensajes de los canales fuera del pedido HTTP, en un solo hilo: los de un mismo chat
  * salen en el orden en que llegaron, y a esta escala alcanza. Si uno falla, queda en el log y sigue
- * el siguiente. No abre transacciones: el {@link ReceptorMensajes} abre las suyas.
+ * el siguiente. No abre transacciones: la {@link ConversacionService} abre las suyas.
  *
  * <p>El executor no es un bean, así no reemplaza al executor por defecto de Spring Boot. Al apagar,
  * termina lo encolado (hasta {@link #ESPERA_AL_APAGAR}) y deja de aceptar mensajes nuevos.
@@ -35,15 +36,15 @@ public class ProcesadorMensajes implements DisposableBean {
   static final Duration ESPERA_AL_APAGAR = Duration.ofSeconds(20);
 
   private final CanalesMensajeria canales;
-  private final ReceptorMensajes receptor;
+  private final ConversacionService conversacion;
   private final ThreadPoolTaskExecutor executor;
 
   public ProcesadorMensajes(
       CanalesMensajeria canales,
-      ReceptorMensajes receptor,
+      ConversacionService conversacion,
       @Value("${sigma.canales.cola-maxima}") int colaMaxima) {
     this.canales = canales;
-    this.receptor = receptor;
+    this.conversacion = conversacion;
     this.executor = new ThreadPoolTaskExecutor();
     executor.setCorePoolSize(1);
     executor.setMaxPoolSize(1);
@@ -83,10 +84,10 @@ public class ProcesadorMensajes implements DisposableBean {
       switch (mensaje.contenido()) {
         case BotonElegido boton -> {
           confirmar(canal, boton, mensaje);
-          receptor.recibir(mensaje, canal);
+          conversacion.recibir(mensaje, canal);
         }
         case NoAdmitido _ -> canal.enviarTexto(mensaje.idChat(), NO_ADMITIDO);
-        default -> receptor.recibir(mensaje, canal);
+        default -> conversacion.recibir(mensaje, canal);
       }
     } catch (RuntimeException ex) {
       log.error(
@@ -94,7 +95,7 @@ public class ProcesadorMensajes implements DisposableBean {
           mensaje.idExterno(),
           mensaje.canal(),
           ex.getClass().getSimpleName(),
-          ex);
+          ExcepcionSinMensaje.de(ex));
     }
   }
 

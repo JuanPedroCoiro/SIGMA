@@ -19,8 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.ciemsa.sigma.TestcontainersConfiguration;
+import com.ciemsa.sigma.reclamos.application.ConversacionService;
 import com.ciemsa.sigma.reclamos.application.ProcesadorMensajes;
-import com.ciemsa.sigma.reclamos.application.ReceptorMensajes;
 import com.ciemsa.sigma.reclamos.domain.CanalNoDisponibleException;
 import com.ciemsa.sigma.reclamos.domain.CanalReclamo;
 import com.ciemsa.sigma.reclamos.domain.ContenidoMensaje.BotonElegido;
@@ -99,7 +99,7 @@ class WebhookTelegramControllerTest {
   @Autowired private WebApplicationContext context;
   @Autowired private ProcesadorMensajes procesador;
   @Autowired private MensajeRecibidoRepository recibidos;
-  @MockitoSpyBean private ReceptorMensajes receptor;
+  @MockitoSpyBean private ConversacionService conversacion;
   @MockitoSpyBean private ClienteTelegram cliente;
 
   private MockMvc mvc;
@@ -120,7 +120,7 @@ class WebhookTelegramControllerTest {
         .andExpect(jsonPath("$.type").value("/errores/secreto-webhook"));
 
     procesador.esperarCola(ESPERA);
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
     assertThat(recibidos.existsByCanalAndIdExterno(CanalReclamo.TELEGRAM, idDe(update))).isFalse();
   }
 
@@ -131,19 +131,19 @@ class WebhookTelegramControllerTest {
     webhook(update, SECRETO + "x").andExpect(status().isUnauthorized());
 
     procesador.esperarCola(ESPERA);
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
     assertThat(recibidos.existsByCanalAndIdExterno(CanalReclamo.TELEGRAM, idDe(update))).isFalse();
   }
 
   @Test
-  void headerCorrecto_200YElReceptorRecibeElMensajeNormalizado() throws Exception {
+  void headerCorrecto_200YLaConversacionRecibeElMensajeNormalizado() throws Exception {
     String update = conIdNuevo("texto");
 
     webhook(update, SECRETO).andExpect(status().isOk()).andExpect(content().string(""));
     procesador.esperarCola(ESPERA);
 
     ArgumentCaptor<MensajeEntrante> recibido = ArgumentCaptor.forClass(MensajeEntrante.class);
-    verify(receptor).recibir(recibido.capture(), any());
+    verify(conversacion).recibir(recibido.capture(), any());
     assertThat(recibido.getValue().canal()).isEqualTo(CanalReclamo.TELEGRAM);
     assertThat(recibido.getValue().idChat()).isEqualTo(CHAT);
     assertThat(recibido.getValue().idExterno()).isEqualTo(idDe(update));
@@ -160,7 +160,7 @@ class WebhookTelegramControllerTest {
     webhook(update, SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    verify(receptor, times(1)).recibir(any(), any());
+    verify(conversacion, times(1)).recibir(any(), any());
   }
 
   @Test
@@ -185,7 +185,7 @@ class WebhookTelegramControllerTest {
     }
     procesador.esperarCola(ESPERA);
 
-    verify(receptor, times(1)).recibir(any(), any());
+    verify(conversacion, times(1)).recibir(any(), any());
     assertThat(recibidos.countByCanalAndIdExterno(CanalReclamo.TELEGRAM, idDe(update)))
         .isEqualTo(1);
   }
@@ -197,7 +197,7 @@ class WebhookTelegramControllerTest {
     webhook("esto no es JSON", SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
     assertThat(salida.getOut()).contains("Update de Telegram que no se entiende");
   }
 
@@ -208,7 +208,7 @@ class WebhookTelegramControllerTest {
     webhook(conIdNuevo("callback_sin_mensaje"), SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
   }
 
   @Test
@@ -219,7 +219,7 @@ class WebhookTelegramControllerTest {
     webhook(enorme, SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
     assertThat(salida.getOut())
         .contains("Update de Telegram de más de 1 MB")
         .doesNotContain("CONTENIDO-PRIVADO");
@@ -241,20 +241,20 @@ class WebhookTelegramControllerTest {
                     CHAT.equals(cuerpo.get("chat_id"))
                         && "Por ahora puedo recibir texto, fotos y tu ubicación."
                             .equals(cuerpo.get("text"))));
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
   }
 
   @Test
-  void callback_seConfirmaYDespuesLaEleccionLlegaAlReceptor() throws Exception {
+  void callback_seConfirmaYDespuesLaEleccionLlegaALaConversacion() throws Exception {
     doNothing().when(cliente).answerCallbackQuery(any());
     doNothing().when(cliente).sendMessage(any());
 
     webhook(conIdNuevo("callback"), SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    InOrder orden = inOrder(cliente, receptor);
+    InOrder orden = inOrder(cliente, conversacion);
     orden.verify(cliente).answerCallbackQuery("cb-ficticio-1");
-    orden.verify(receptor).recibir(argThat(m -> eleccion(m, "SI")), any());
+    orden.verify(conversacion).recibir(argThat(m -> eleccion(m, "SI")), any());
   }
 
   @Test
@@ -268,7 +268,7 @@ class WebhookTelegramControllerTest {
     webhook(conIdNuevo("callback"), SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
-    verify(receptor).recibir(argThat(m -> eleccion(m, "SI")), any());
+    verify(conversacion).recibir(argThat(m -> eleccion(m, "SI")), any());
     assertThat(salida.getOut())
         .contains("No se pudo confirmar la elección del mensaje")
         .contains("status 400");
@@ -277,18 +277,18 @@ class WebhookTelegramControllerTest {
   // --- Logs ---
 
   /**
-   * La respuesta falla de verdad (la API de Telegram no está): queda un ERROR, sin el token, sin la
-   * URL, sin el texto del mensaje y sin el id del chat.
+   * La respuesta falla de verdad (la API de Telegram no está): queda un WARN con el reclamo, sin el
+   * token, sin la URL, sin el texto del mensaje y sin el id del chat.
    */
   @Test
-  void respuestaQueFalla_errorEnElLogSinTokenNiDatosPersonales(CapturedOutput salida)
+  void respuestaQueFalla_avisoEnElLogSinTokenNiDatosPersonales(CapturedOutput salida)
       throws Exception {
     webhook(conIdNuevo("texto"), SECRETO).andExpect(status().isOk());
     procesador.esperarCola(ESPERA);
 
     assertThat(salida.getOut())
-        .contains("Falló el proceso del mensaje")
-        .contains("CanalNoDisponibleException")
+        .contains("No se pudo enviar la respuesta del reclamo")
+        .contains("sendMessage")
         .doesNotContain(TOKEN)
         .doesNotContain("AAF-token")
         .doesNotContain("/bot")

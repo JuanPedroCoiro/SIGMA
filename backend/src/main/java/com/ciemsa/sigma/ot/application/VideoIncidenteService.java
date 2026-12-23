@@ -7,6 +7,7 @@ import com.ciemsa.sigma.ot.domain.VideoYaCargadoException;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.VideoIncidenteRepository;
 import com.ciemsa.sigma.shared.archivos.AlmacenArchivos;
+import com.ciemsa.sigma.shared.archivos.ArchivosDeLaTransaccion;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;
 import java.time.Clock;

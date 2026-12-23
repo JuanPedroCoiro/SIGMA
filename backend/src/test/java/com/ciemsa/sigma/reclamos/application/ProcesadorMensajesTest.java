@@ -45,14 +45,14 @@ class ProcesadorMensajesTest {
   private static final String CHAT = "chat-privado-99";
 
   private CanalMensajeria canal;
-  private ReceptorMensajes receptor;
+  private ConversacionService conversacion;
   private ProcesadorMensajes procesador;
 
   @BeforeEach
   void setUp() {
     canal = mock(CanalMensajeria.class);
     when(canal.canal()).thenReturn(CanalReclamo.SIMULADO);
-    receptor = mock(ReceptorMensajes.class);
+    conversacion = mock(ConversacionService.class);
     procesador = nuevoProcesador(10);
   }
 
@@ -66,13 +66,15 @@ class ProcesadorMensajesTest {
       throws Exception {
     MensajeEntrante primero = mensaje("ext-1", new Texto("texto que no va al log"));
     MensajeEntrante segundo = mensaje("ext-2", new Texto("otro"));
-    doThrow(new IllegalStateException("falla de prueba")).when(receptor).recibir(primero, canal);
+    doThrow(new IllegalStateException("falla de prueba"))
+        .when(conversacion)
+        .recibir(primero, canal);
 
     procesador.encolar(primero);
     procesador.encolar(segundo);
     procesador.esperarCola(ESPERA);
 
-    verify(receptor).recibir(segundo, canal);
+    verify(conversacion).recibir(segundo, canal);
     assertThat(salida.getOut())
         .contains("Falló el proceso del mensaje ext-1 de SIMULADO (IllegalStateException)")
         .doesNotContain("texto que no va al log")
@@ -87,7 +89,7 @@ class ProcesadorMensajesTest {
               recibidos.add(invocacion.<MensajeEntrante>getArgument(0).idExterno());
               return null;
             })
-        .when(receptor)
+        .when(conversacion)
         .recibir(any(), any());
     List<String> enviados = IntStream.range(0, 10).mapToObj(i -> "ext-" + i).toList();
 
@@ -105,9 +107,9 @@ class ProcesadorMensajesTest {
     procesador.encolar(mensaje);
     procesador.esperarCola(ESPERA);
 
-    InOrder orden = inOrder(canal, receptor);
+    InOrder orden = inOrder(canal, conversacion);
     orden.verify(canal).confirmarEleccion(boton);
-    orden.verify(receptor).recibir(mensaje, canal);
+    orden.verify(conversacion).recibir(mensaje, canal);
   }
 
   @Test
@@ -122,19 +124,19 @@ class ProcesadorMensajesTest {
     procesador.encolar(mensaje);
     procesador.esperarCola(ESPERA);
 
-    verify(receptor).recibir(mensaje, canal);
+    verify(conversacion).recibir(mensaje, canal);
     assertThat(salida.getOut())
         .contains("WARN")
         .contains("No se pudo confirmar la elección del mensaje ext-1");
   }
 
   @Test
-  void procesar_noAdmitido_explicaQuePuedeMandarSinPasarPorElReceptor() throws Exception {
+  void procesar_noAdmitido_explicaQuePuedeMandarSinPasarPorLaConversacion() throws Exception {
     procesador.encolar(mensaje("ext-1", new NoAdmitido()));
     procesador.esperarCola(ESPERA);
 
     verify(canal).enviarTexto(CHAT, ProcesadorMensajes.NO_ADMITIDO);
-    verify(receptor, never()).recibir(any(), any());
+    verify(conversacion, never()).recibir(any(), any());
   }
 
   @Test
@@ -145,7 +147,7 @@ class ProcesadorMensajesTest {
               enElProceso.set(MDC.get("idCorrelacion"));
               return null;
             })
-        .when(receptor)
+        .when(conversacion)
         .recibir(any(), any());
 
     MDC.put("idCorrelacion", "pedido-abc12345");
@@ -171,7 +173,7 @@ class ProcesadorMensajesTest {
               liberar.await(5, TimeUnit.SECONDS);
               return null;
             })
-        .when(receptor)
+        .when(conversacion)
         .recibir(any(), any());
 
     procesador.encolar(mensaje("ext-1", new Texto("en proceso")));
@@ -194,7 +196,7 @@ class ProcesadorMensajesTest {
   }
 
   private ProcesadorMensajes nuevoProcesador(int colaMaxima) {
-    return new ProcesadorMensajes(new CanalesMensajeria(List.of(canal)), receptor, colaMaxima);
+    return new ProcesadorMensajes(new CanalesMensajeria(List.of(canal)), conversacion, colaMaxima);
   }
 
   private static MensajeEntrante mensaje(String idExterno, ContenidoMensaje contenido) {

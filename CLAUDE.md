@@ -33,7 +33,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 - `activos`: Instalacion, Equipo
 - `ot`: Incidente, OrdenTrabajo, Reprogramacion, Adjunto, Organismo, CategoriaFalla, ReglaSLA
-- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183)
+- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183); conversación guiada, modelo de IA (`ModeloIA`: simulado) y `UsoModeloIa` (#184)
 - `planificacion`
 - `inventario`: Material, MovimientoStock
 - `pendientes`
@@ -59,7 +59,9 @@ Reglas del núcleo:
 - Inyectar `Clock` en lugar de llamar a `LocalDateTime.now()`. Usar las interfaces `UsuarioActual`, `AlmacenArchivos` y `LectorPlanilla`.
 - El cierre de una OT es idempotente.
 - Bitácora (HU-12, `auditoria`): cada acción crítica publica un evento con `idUsuario` y `ocurridoEn`, y `BitacoraListener` lo mapea a un `RegistroAuditoria` en la misma transacción. Para auditar una acción nueva: publicar su evento y mapearlo en el listener. Nunca contraseñas ni hashes en los valores.
-- Canales de mensajería (#183): cada canal es un adaptador de `CanalMensajeria`, elegido por `CanalReclamo`. Los mensajes se procesan fuera del pedido, en un solo hilo (`ProcesadorMensajes`), y le llegan a la conversación por `ReceptorMensajes`. Nunca una transacción abierta mientras se llama al canal. Los repetidos se descartan por `(canal, id_externo)` en `mensaje_recibido`.
+- Canales de mensajería (#183): cada canal es un adaptador de `CanalMensajeria`, elegido por `CanalReclamo`. Los mensajes se procesan fuera del pedido, en un solo hilo (`ProcesadorMensajes`), y le llegan a la conversación por `ConversacionService`. Nunca una transacción abierta mientras se llama al canal o al modelo de IA. Los repetidos se descartan por `(canal, id_externo)` en `mensaje_recibido`.
+- Conversación (#184): el backend decide qué falta y qué preguntar (`Reclamo.avanzar`); el modelo de IA solo interpreta texto y completa datos que faltan. Nunca decide un paso, devuelve ids ni confirma: lo que menciona se busca en la base. Sin modelo (`sigma.ia.proveedor=ninguno`) todo funciona con preguntas fijas.
+- Modelo de IA (#184): cada proveedor es un adaptador de `ModeloIA`, y se llama solo desde `InterpreteMensajes`, que tapa los datos personales, controla el tope de gasto, corta por tiempo y valida la respuesta. `uso_modelo_ia` guarda cantidades, nunca textos.
 - La lógica de negocio va en servicios y entidades, nunca en los controllers.
 
 ## Frontend
