@@ -275,6 +275,24 @@ class AsignacionOtControllerTest {
   }
 
   @Test
+  void detalleAlLimiteConEspaciosEnLosExtremos_200() throws Exception {
+    OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
+    String alLimite = "a".repeat(500);
+
+    reprogramar(
+            List.of(ot.getId()),
+            norte.getId(),
+            hoy.plusDays(1),
+            MotivoReprogramacion.CLIMA,
+            "  " + alLimite + "  ")
+        .andExpect(status().isOk());
+
+    assertThat(reprogramaciones(ot))
+        .singleElement()
+        .satisfies(r -> assertThat(r).containsEntry("detalle", alLimite));
+  }
+
+  @Test
   void cambiarSoloLaCuadrilla_noRegistraReprogramacion() throws Exception {
     OrdenTrabajo ot = guardarOt(o -> o.asignar(norte.getId(), hoy, ahora));
 
