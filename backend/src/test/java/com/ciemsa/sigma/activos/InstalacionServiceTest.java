@@ -57,6 +57,12 @@ class InstalacionServiceTest {
         "Ruta 5|A-01 A-02",
         "ruta 3|ninguna",
         "35 y 48|ninguna",
+        "es en Ruta 9 km 26|DEV-004",
+        "está en la Ruta 9, km 26|DEV-004",
+        "queda en Ruta 9 y km 26|DEV-004",
+        "Hola, creo que es el semáforo que está en Ruta 9 a la altura del km 26|DEV-004",
+        "semáforo|ninguna",
+        "está en el cruce|ninguna",
         "el semáforo del cruce|ninguna",
         "?|ninguna"
       })

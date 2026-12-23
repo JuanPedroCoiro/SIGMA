@@ -64,6 +64,11 @@ public class MensajeReclamo extends BaseEntity {
       return null;
     }
     String limpio = texto.strip();
-    return limpio.length() <= LARGO_TEXTO ? limpio : limpio.substring(0, LARGO_TEXTO);
+    if (limpio.length() <= LARGO_TEXTO) {
+      return limpio;
+    }
+    // Sin partir un emoji, que son dos caracteres: la base rechazaría la mitad suelta
+    boolean parteUno = Character.isHighSurrogate(limpio.charAt(LARGO_TEXTO - 1));
+    return limpio.substring(0, parteUno ? LARGO_TEXTO - 1 : LARGO_TEXTO);
   }
 }

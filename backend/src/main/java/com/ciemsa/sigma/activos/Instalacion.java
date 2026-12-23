@@ -25,10 +25,12 @@ public class Instalacion extends BaseEntity {
   /** Rectángulo que contiene a Uruguay, con margen: descarta coordenadas mal cargadas. */
   private static final double LATITUD_MIN = -35.2;
 
-  private static final double RADIO_TIERRA_METROS = 6_371_000;
   private static final double LATITUD_MAX = -30.0;
   private static final double LONGITUD_MIN = -58.6;
   private static final double LONGITUD_MAX = -53.0;
+
+  /** Radio medio, para la distancia en línea recta. */
+  private static final double RADIO_TIERRA_METROS = 6_371_000;
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

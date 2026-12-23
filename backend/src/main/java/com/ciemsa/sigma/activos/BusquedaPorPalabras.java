@@ -22,28 +22,47 @@ final class BusquedaPorPalabras {
 
   private static final Pattern PALABRA = Pattern.compile("[a-z]+|\\d+");
 
-  /** No ayudan a distinguir un cruce de otro. */
+  /**
+   * No ayudan a distinguir un cruce de otro: artículos y el relleno de una respuesta normal («es en
+   * la Ruta 9», «queda en…»). Se ignoran solo en lo que escribe la persona; si no escribió nada
+   * más, no hay resultados.
+   */
   private static final Set<String> SIN_SIGNIFICADO =
       Set.of(
           "a",
           "al",
+          "altura",
           "con",
+          "creo",
           "cruce",
           "de",
           "del",
+          "donde",
           "e",
           "el",
           "en",
+          "encuentra",
           "entre",
           "es",
           "esq",
           "esquina",
+          "esta",
+          "estan",
+          "estoy",
+          "hola",
           "la",
           "las",
           "los",
           "por",
+          "que",
+          "queda",
+          "quedan",
+          "se",
           "semaforo",
           "semaforos",
+          "seria",
+          "ubicada",
+          "ubicado",
           "un",
           "una",
           "y");
