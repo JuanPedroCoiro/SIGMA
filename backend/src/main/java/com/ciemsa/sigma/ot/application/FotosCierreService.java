@@ -4,6 +4,7 @@ import com.ciemsa.sigma.ot.domain.Adjunto;
 import com.ciemsa.sigma.ot.domain.FotoInvalidaException;
 import com.ciemsa.sigma.ot.infrastructure.AdjuntoRepository;
 import com.ciemsa.sigma.shared.archivos.AlmacenArchivos;
+import com.ciemsa.sigma.shared.archivos.ArchivosDeLaTransaccion;
 import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import com.ciemsa.sigma.shared.domain.NoEncontradoException;
 import com.ciemsa.sigma.shared.seguridad.UsuarioActual;

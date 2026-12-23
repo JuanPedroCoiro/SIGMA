@@ -9,6 +9,7 @@ import com.ciemsa.sigma.reclamos.domain.CanalReclamo;
 import com.ciemsa.sigma.reclamos.domain.EstadoReclamo;
 import com.ciemsa.sigma.reclamos.domain.FotoReclamo;
 import com.ciemsa.sigma.reclamos.domain.MensajeReclamo;
+import com.ciemsa.sigma.reclamos.domain.PasoConversacion;
 import com.ciemsa.sigma.reclamos.domain.Reclamo;
 import com.ciemsa.sigma.reclamos.domain.TipoMensaje;
 import com.ciemsa.sigma.shared.archivos.TipoImagen;
@@ -16,6 +17,8 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -110,6 +113,30 @@ class ReclamoRepositoryTest {
         .extracting(MensajeReclamo::getAutor)
         .containsExactly(AutorMensaje.PERSONA, AutorMensaje.SISTEMA);
     assertThat(fotoRepository.countByIdReclamo(idReclamo)).isEqualTo(1);
+  }
+
+  @Test
+  void save_conversacion_guardaElPasoYElTurno() {
+    Reclamo reclamo = Reclamo.iniciar(CanalReclamo.TELEGRAM, "chat-6", AHORA);
+    reclamo.preguntarPorBusqueda(PasoConversacion.ELEGIR_INSTALACION, "ruta 5");
+    Long id = reclamoRepository.saveAndFlush(reclamo).getId();
+    entityManager.clear();
+
+    Reclamo leido = reclamoRepository.findById(id).orElseThrow();
+    assertThat(leido.getPaso()).isEqualTo(PasoConversacion.ELEGIR_INSTALACION);
+    assertThat(leido.getTurno()).isEqualTo(1);
+    assertThat(leido.getTextoBusqueda()).isEqualTo("ruta 5");
+    assertThat(leido.isFotosCerradas()).isFalse();
+  }
+
+  /** El CHECK de V23 admite todos los pasos del enum. */
+  @ParameterizedTest
+  @EnumSource(PasoConversacion.class)
+  void save_cadaPaso_loAdmiteLaBase(PasoConversacion paso) {
+    Reclamo reclamo = Reclamo.iniciar(CanalReclamo.TELEGRAM, "chat-7", AHORA);
+    reclamo.preguntar(paso);
+
+    assertThat(reclamoRepository.saveAndFlush(reclamo).getId()).isNotNull();
   }
 
   @Test

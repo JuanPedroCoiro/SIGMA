@@ -33,6 +33,15 @@ public class Reclamo extends BaseEntity {
   /** Sin respuesta durante este tiempo, la conversación se abandona (CU-23 *a). */
   public static final Duration INACTIVIDAD_MAXIMA = Duration.ofMinutes(30);
 
+  /** Mensajes de la persona; si con el último no confirmó, se abandona (CU-23 *a). */
+  public static final int MENSAJES_MAXIMOS = 15;
+
+  static final int LARGO_DIRECCION = 300;
+  static final int LARGO_DESCRIPCION = 2000;
+  static final int LARGO_BUSQUEDA = 200;
+  private static final int DIRECCION_MINIMA = 5;
+  private static final int LETRAS_DESCRIPCION = 3;
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "id_reclamo")
@@ -106,12 +115,33 @@ public class Reclamo extends BaseEntity {
   @Column(name = "confirmado_en")
   private Instant confirmadoEn;
 
+  /** Qué se le está preguntando; se guarda porque la app se apaga entre mensajes (#184). */
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private PasoConversacion paso;
+
+  /**
+   * Sube con cada pregunta nueva y con cada dato que cambia: un botón de un turno anterior no puede
+   * confirmar datos que la persona no vio.
+   */
+  @Column(nullable = false)
+  private int turno;
+
+  /** Ya se le ofreció mandar fotos y siguió. */
+  @Column(name = "fotos_cerradas", nullable = false)
+  private boolean fotosCerradas;
+
+  /** Lo que escribió para buscar la instalación, para volver a armar los botones. */
+  @Column(name = "texto_busqueda", length = LARGO_BUSQUEDA)
+  private String textoBusqueda;
+
   /** El primer mensaje de la persona abre el reclamo (CU-23 pasos 1 y 2). */
   public static Reclamo iniciar(CanalReclamo canal, String idChat, Instant ahora) {
     Reclamo reclamo = new Reclamo();
     reclamo.canal = Objects.requireNonNull(canal);
     reclamo.idChat = Objects.requireNonNull(idChat);
     reclamo.estado = EstadoReclamo.EN_CONVERSACION;
+    reclamo.paso = PasoConversacion.DONDE;
     reclamo.ultimoMensajeEn = Objects.requireNonNull(ahora);
     return reclamo;
   }
@@ -143,13 +173,162 @@ public class Reclamo extends BaseEntity {
         && !ultimoMensajeEn.plus(INACTIVIDAD_MAXIMA).isAfter(ahora);
   }
 
+  // --- Conversación (#184): solo valen En conversación ---
+
+  /** La persona escribió: empieza de nuevo el plazo de inactividad. */
+  public void registrarMensaje(Instant ahora) {
+    estado.cargarDatos(() -> this.ultimoMensajeEn = Objects.requireNonNull(ahora));
+  }
+
+  /** Reemplaza a la dirección escrita; la ubicación que mandó queda, para verla en el mapa. */
+  public void indicarInstalacion(Long idInstalacion) {
+    cambiarDato(
+        () -> {
+          this.idInstalacion = Objects.requireNonNull(idInstalacion);
+          this.direccion = null;
+          this.textoBusqueda = null;
+        });
+  }
+
+  public void indicarUbicacion(BigDecimal latitud, BigDecimal longitud) {
+    cambiarDato(
+        () -> {
+          this.latitud = Objects.requireNonNull(latitud);
+          this.longitud = Objects.requireNonNull(longitud);
+        });
+  }
+
+  public void indicarDireccion(String direccion) {
+    if (!alcanzaComoDireccion(direccion)) {
+      throw new ReglaNegocioException("La dirección es muy corta.");
+    }
+    cambiarDato(
+        () -> {
+          this.direccion = recortar(direccion, LARGO_DIRECCION);
+          this.textoBusqueda = null;
+        });
+  }
+
+  /** Las palabras de la persona, no una redacción del modelo de IA. */
+  public void indicarDescripcion(String descripcion) {
+    if (!alcanzaComoDescripcion(descripcion)) {
+      throw new ReglaNegocioException("Falta contar qué pasó.");
+    }
+    cambiarDato(() -> this.descripcion = recortar(descripcion, LARGO_DESCRIPCION));
+  }
+
+  /** Se guardó una foto: van en FotoReclamo, pero el resumen que vio la persona ya no vale. */
+  public void registrarFoto() {
+    cambiarDato(() -> {});
+  }
+
+  /** La persona sigue sin mandar más fotos. */
+  public void cerrarFotos() {
+    cambiarDato(() -> this.fotosCerradas = true);
+  }
+
+  /**
+   * Borra el dato que la persona quiere cambiar; {@link #avanzar} lo vuelve a preguntar y después
+   * sigue en el resumen. Las fotos las borra quien llama, antes de avanzar.
+   */
+  public void corregir(DatoReclamo dato) {
+    cambiarDato(
+        () -> {
+          switch (dato) {
+            case DONDE -> {
+              this.idInstalacion = null;
+              this.latitud = null;
+              this.longitud = null;
+              this.direccion = null;
+              this.textoBusqueda = null;
+            }
+            case QUE_PASO -> this.descripcion = null;
+            case FOTOS -> this.fotosCerradas = false;
+          }
+        });
+  }
+
+  /** Pasa al primer dato que falta: dónde, qué pasó, fotos y, con todo, el resumen. */
+  public void avanzar(long cantidadFotos) {
+    PasoConversacion siguiente = primerPasoPendiente(cantidadFotos);
+    if (siguiente != paso) {
+      preguntar(siguiente);
+    }
+  }
+
+  /** Hace otra pregunta dentro del mismo dato: elegir de una lista o qué corregir. */
+  public void preguntar(PasoConversacion paso) {
+    cambiarDato(() -> this.paso = Objects.requireNonNull(paso));
+  }
+
+  /** Varias instalaciones coinciden: guarda lo que se buscó y pregunta en ese paso. */
+  public void preguntarPorBusqueda(PasoConversacion paso, String textoBusqueda) {
+    cambiarDato(
+        () -> {
+          this.paso = Objects.requireNonNull(paso);
+          this.textoBusqueda = recortar(textoBusqueda, LARGO_BUSQUEDA);
+        });
+  }
+
+  public boolean tieneLugar() {
+    return idInstalacion != null || latitud != null || (direccion != null && !direccion.isBlank());
+  }
+
+  public boolean tieneDescripcion() {
+    return descripcion != null && !descripcion.isBlank();
+  }
+
+  /** Al menos 5 caracteres y una letra: «?» o «no» no dicen dónde es. */
+  public static boolean alcanzaComoDireccion(String texto) {
+    return texto != null
+        && texto.strip().length() >= DIRECCION_MINIMA
+        && texto.codePoints().anyMatch(Character::isLetter);
+  }
+
+  /** Al menos 3 letras: un emoji o un signo no dicen qué pasó. */
+  public static boolean alcanzaComoDescripcion(String texto) {
+    return texto != null
+        && texto.codePoints().filter(Character::isLetter).count() >= LETRAS_DESCRIPCION;
+  }
+
+  private PasoConversacion primerPasoPendiente(long cantidadFotos) {
+    if (!tieneLugar()) {
+      return PasoConversacion.DONDE;
+    }
+    if (!tieneDescripcion()) {
+      return PasoConversacion.QUE_PASO;
+    }
+    if (!fotosCerradas && cantidadFotos < FotoReclamo.MAXIMO_POR_RECLAMO) {
+      return PasoConversacion.FOTO;
+    }
+    return PasoConversacion.RESUMEN;
+  }
+
+  private void cambiarDato(Runnable cambio) {
+    estado.cargarDatos(
+        () -> {
+          cambio.run();
+          this.turno++;
+        });
+  }
+
+  /** Corta sin partir un emoji, que son dos caracteres. */
+  private static String recortar(String texto, int largo) {
+    String limpio = texto.strip();
+    if (limpio.length() <= largo) {
+      return limpio;
+    }
+    int fin = Character.isHighSurrogate(limpio.charAt(largo - 1)) ? largo - 1 : largo;
+    return limpio.substring(0, fin);
+  }
+
   // --- Solo para EstadoReclamo (de paquete): registran los datos de cada transición ---
 
   void registrarConfirmacion(Instant ahora) {
-    if (descripcion == null || descripcion.isBlank()) {
+    if (!tieneDescripcion()) {
       throw new ReglaNegocioException("Falta qué pasó para confirmar el reclamo.");
     }
-    if (idInstalacion == null && latitud == null && (direccion == null || direccion.isBlank())) {
+    if (!tieneLugar()) {
       throw new ReglaNegocioException("Falta la instalación, la ubicación o la dirección.");
     }
     this.confirmadoEn = Objects.requireNonNull(ahora);

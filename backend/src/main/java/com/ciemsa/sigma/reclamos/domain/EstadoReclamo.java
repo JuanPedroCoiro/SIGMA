@@ -10,6 +10,11 @@ import java.time.Instant;
 public enum EstadoReclamo {
   EN_CONVERSACION {
     @Override
+    void cargarDatos(Runnable carga) {
+      carga.run();
+    }
+
+    @Override
     void confirmar(Reclamo reclamo, Instant ahora) {
       reclamo.registrarConfirmacion(ahora);
       reclamo.cambiarEstado(POR_REVISAR);
@@ -40,6 +45,11 @@ public enum EstadoReclamo {
   ABANDONADO;
 
   // Por defecto ninguna operación está permitida: cada estado habilita solo las suyas
+
+  /** Los datos que da la persona y el paso de la conversación (#184). */
+  void cargarDatos(Runnable carga) {
+    throw new TransicionReclamoInvalidaException(this, "cargar datos en");
+  }
 
   void confirmar(Reclamo reclamo, Instant ahora) {
     throw new TransicionReclamoInvalidaException(this, "confirmar");
