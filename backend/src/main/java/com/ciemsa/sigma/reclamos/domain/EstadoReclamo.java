@@ -28,6 +28,11 @@ public enum EstadoReclamo {
   },
   POR_REVISAR {
     @Override
+    void validarConversion() {
+      // Solo desde acá se convierte.
+    }
+
+    @Override
     void convertir(Reclamo reclamo, Long idIncidente, Long idUsuario, Instant ahora) {
       reclamo.registrarConversion(idIncidente, idUsuario, ahora);
       reclamo.cambiarEstado(CONVERTIDO);
@@ -66,5 +71,9 @@ public enum EstadoReclamo {
   void descartar(
       Reclamo reclamo, MotivoDescarte motivo, String detalle, Long idUsuario, Instant ahora) {
     throw new TransicionReclamoInvalidaException(this, "descartar");
+  }
+
+  void validarConversion() {
+    throw new TransicionReclamoInvalidaException(this, "convertir");
   }
 }

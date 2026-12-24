@@ -64,6 +64,22 @@ public class ProcesadorMensajes implements DisposableBean {
     executor.execute(() -> procesar(mensaje));
   }
 
+  /** Encola un envío que no contesta un mensaje, detrás de lo que ya está en la cola. */
+  void encolarEnvio(Long idReclamo, Runnable envio) {
+    executor.execute(
+        () -> {
+          try {
+            envio.run();
+          } catch (RuntimeException ex) {
+            log.error(
+                "Falló el aviso del reclamo {} ({})",
+                idReclamo,
+                ex.getClass().getSimpleName(),
+                ExcepcionSinMensaje.de(ex));
+          }
+        });
+  }
+
   /**
    * Para los tests: espera a que termine todo lo encolado hasta ahora. Con un solo hilo, cuando
    * corre esta tarea vacía ya se procesó lo anterior.

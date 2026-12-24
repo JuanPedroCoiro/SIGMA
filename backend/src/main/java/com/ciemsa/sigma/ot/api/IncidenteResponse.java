@@ -17,7 +17,7 @@ public record IncidenteResponse(
     String causa,
     OrdenTrabajoResumen ordenTrabajo) {
 
-  static IncidenteResponse de(IncidenteConOt resultado) {
+  public static IncidenteResponse de(IncidenteConOt resultado) {
     Incidente incidente = resultado.incidente();
     OrdenTrabajo ot = resultado.ordenTrabajo();
     return new IncidenteResponse(

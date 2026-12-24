@@ -19,6 +19,8 @@ type Props = {
   onFotos: (fotos: FotoElegida[]) => void
   video: VideoElegido | null
   onVideo: (video: VideoElegido | null) => void
+  /** Fotos que el incidente va a traer del reclamo: cuentan para el máximo. */
+  fotosDelReclamo: number
 }
 
 /**
@@ -32,6 +34,7 @@ export function PasoQuePaso({
   onFotos,
   video,
   onVideo,
+  fotosDelReclamo,
 }: Props) {
   const {
     control,
@@ -126,7 +129,7 @@ export function PasoQuePaso({
       </div>
 
       {/* No son campos del formulario: se suben después de crear el incidente (#71, #119). */}
-      <SelectorFotos fotos={fotos} onCambio={onFotos} />
+      <SelectorFotos fotos={fotos} onCambio={onFotos} yaAdjuntas={fotosDelReclamo} />
       <SelectorVideo video={video} onCambio={onVideo} />
 
       <label className="registrar-incidente-casilla">

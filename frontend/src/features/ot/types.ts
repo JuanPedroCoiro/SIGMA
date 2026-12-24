@@ -359,13 +359,18 @@ export function esCategoriaOtra(categoria: CategoriaFalla | undefined) {
   return categoria?.nombre.toLowerCase() === CATEGORIA_OTRA.toLowerCase()
 }
 
-export const ORIGENES_INCIDENTE = ['RECLAMO_ORGANISMO', 'MONITOREO'] as const
+/** Los que se eligen al registrar a mano. */
+export const ORIGENES_MANUALES = ['RECLAMO_ORGANISMO', 'MONITOREO'] as const
+
+/** Con MENSAJERIA, que solo sale de convertir un reclamo (HU-23). */
+export const ORIGENES_INCIDENTE = [...ORIGENES_MANUALES, 'MENSAJERIA'] as const
 
 export type OrigenIncidente = (typeof ORIGENES_INCIDENTE)[number]
 
 export const ETIQUETA_ORIGEN: Record<OrigenIncidente, string> = {
   RECLAMO_ORGANISMO: 'Reclamo de un organismo',
   MONITOREO: 'Detección en el monitoreo',
+  MENSAJERIA: 'Mensajería',
 }
 
 export const PRIORIDADES: readonly Prioridad[] = ['ALTA', 'MEDIA', 'BAJA']

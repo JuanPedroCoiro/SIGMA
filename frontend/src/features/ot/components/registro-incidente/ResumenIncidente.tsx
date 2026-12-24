@@ -11,6 +11,7 @@ import {
 } from '../../types'
 import type { FotoElegida } from '../../fotos'
 import { textoDuracion, textoTamanio, type VideoElegido } from '../../video'
+import { textoCantidadFotos } from '../../fotos'
 import { MiniaturasFotos } from '../MiniaturasFotos'
 import type { PasoConCampos } from './pasos'
 
@@ -20,6 +21,7 @@ type Props = {
   fotos: readonly FotoElegida[]
   video: VideoElegido | null
   onEditar: (paso: PasoConCampos) => void
+  fotosDelReclamo: number
 }
 
 type Seccion = {
@@ -46,7 +48,14 @@ function textoVideo({ archivo, duracion }: VideoElegido) {
 }
 
 /** Paso 3: todo lo cargado, con «Editar» por sección. Se confirma desde acá. */
-export function ResumenIncidente({ instalacion, catalogo, fotos, video, onEditar }: Props) {
+export function ResumenIncidente({
+  instalacion,
+  catalogo,
+  fotos,
+  video,
+  onEditar,
+  fotosDelReclamo,
+}: Props) {
   const { control } = useFormContext<CamposIncidente>()
   const valores = useWatch({ control })
   const categoria = catalogo.find((c) => String(c.id) === valores.idCategoriaFalla)
@@ -79,7 +88,12 @@ export function ResumenIncidente({ instalacion, catalogo, fotos, video, onEditar
     {
       paso: 2,
       titulo: 'Fotos',
-      filas: fotos.length === 0 ? [{ etiqueta: 'Fotos', valor: 'Sin fotos' }] : [],
+      filas:
+        fotosDelReclamo > 0
+          ? [{ etiqueta: 'Del reclamo', valor: textoCantidadFotos(fotosDelReclamo) }]
+          : fotos.length === 0
+            ? [{ etiqueta: 'Fotos', valor: 'Sin fotos' }]
+            : [],
       contenido: <MiniaturasFotos fotos={fotos} />,
     },
     {
