@@ -6,6 +6,14 @@ function aFecha(fecha: string) {
   return new Date(`${fecha}T00:00:00Z`)
 }
 
+/** Si es una fecha «AAAA-MM-DD» que existe: la de la URL la puede escribir cualquiera. */
+export function esFechaValida(fecha: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return false
+  const dia = aFecha(fecha)
+  // «2026-13-45» no se puede leer y «2026-02-30» se corre a marzo.
+  return !Number.isNaN(dia.getTime()) && dia.toISOString().slice(0, 10) === fecha
+}
+
 /** Suma (o resta) días a una fecha «AAAA-MM-DD». */
 export function sumarDias(fecha: string, dias: number): string {
   return new Date(aFecha(fecha).getTime() + dias * DIA_MS).toISOString().slice(0, 10)

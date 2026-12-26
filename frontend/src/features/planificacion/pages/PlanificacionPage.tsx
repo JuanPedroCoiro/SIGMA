@@ -4,11 +4,9 @@ import { hoyEnMontevideo } from '../../../shared/lib/fechas'
 import { DialogoAsignacion } from '../../ot/components/DialogoAsignacion'
 import { ETIQUETA_TIPO_OT, puedeAsignarse } from '../../ot/types'
 import { usePlanificacion } from '../hooks/usePlanificacion'
-import { etiquetaDia, lunesDe, porVencer, sumarDias } from '../semana'
+import { esFechaValida, etiquetaDia, lunesDe, porVencer, sumarDias } from '../semana'
 import type { CuadrillaSemana, OrdenPlanificada } from '../types'
 import './PlanificacionPage.css'
-
-const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 /** Lo que necesita el diálogo de asignación (CU-2) para mover una OT. */
 type OrdenAMover = Pick<OrdenPlanificada, 'id' | 'numero' | 'estado' | 'fechaEjecucion'> & {
@@ -24,7 +22,7 @@ export function PlanificacionPage() {
   const [parametros, setParametros] = useSearchParams()
   const hoy = hoyEnMontevideo()
   const parametro = parametros.get('desde')
-  const desde = lunesDe(parametro && FORMATO_FECHA.test(parametro) ? parametro : hoy)
+  const desde = lunesDe(parametro && esFechaValida(parametro) ? parametro : hoy)
   const hasta = sumarDias(desde, 6)
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i))
   const planificacion = usePlanificacion(desde)
@@ -89,6 +87,7 @@ export function PlanificacionPage() {
         </p>
       )}
       {planificacion.isPending && <p>Cargando la planificación...</p>}
+      {planificacion.isPlaceholderData && <p role="status">Cargando la semana...</p>}
       {planificacion.isError && (
         <p className="alerta alerta-error" role="alert">
           No se pudo cargar la planificación. Volvé a intentar en unos minutos.
@@ -96,7 +95,7 @@ export function PlanificacionPage() {
       )}
 
       {datos && (
-        <div className="planificacion-contenido">
+        <div className="planificacion-contenido" inert={planificacion.isPlaceholderData}>
           <div>
             <div className="planificacion-selector" role="group" aria-label="Día a mostrar">
               {dias.map((dia) => (
@@ -143,7 +142,10 @@ export function PlanificacionPage() {
             )}
 
             {atrasadas.length > 0 && (
-              <section aria-labelledby="titulo-atrasadas" className="planificacion-panel">
+              <section
+                aria-labelledby="titulo-atrasadas"
+                className="planificacion-panel planificacion-atrasadas"
+              >
                 <h2 id="titulo-atrasadas">Atrasadas</h2>
                 <p className="campo-ayuda">
                   Su fecha ya pasó y no se terminaron. Reprogramalas a un día de esta semana.
