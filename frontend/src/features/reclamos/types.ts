@@ -65,9 +65,22 @@ export type ReclamoDetalle = {
   propuesta: PropuestaIa
   mensajes: MensajeReclamo[]
   idsFotos: number[]
+  /** El que generó al convertirse; null si no se convirtió. */
+  incidente: { id: number; numero: string } | null
 }
 
 /** La imagen la sirve el backend con la sesión, como las fotos del incidente. */
 export function urlFotoReclamo(idReclamo: number, idFoto: number): string {
   return `/api/v1/reclamos/${idReclamo}/fotos/${idFoto}`
+}
+
+export const MOTIVOS_DESCARTE = ['BROMA', 'FUERA_DE_ZONA', 'DUPLICADO', 'OTRO'] as const
+
+export type MotivoDescarte = (typeof MOTIVOS_DESCARTE)[number]
+
+export const ETIQUETA_MOTIVO_DESCARTE: Record<MotivoDescarte, string> = {
+  BROMA: 'Broma',
+  FUERA_DE_ZONA: 'Fuera de zona',
+  DUPLICADO: 'Duplicado',
+  OTRO: 'Otro',
 }

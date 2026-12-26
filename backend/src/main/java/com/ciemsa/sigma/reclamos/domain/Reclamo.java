@@ -157,6 +157,11 @@ public class Reclamo extends BaseEntity {
     estado.abandonar(this, ahora);
   }
 
+  /** Falla si no se puede convertir: se pregunta antes de crear el incidente. */
+  public void exigirConvertible() {
+    estado.validarConversion();
+  }
+
   public void convertir(Long idIncidente, Long idUsuario, Instant ahora) {
     estado.convertir(this, idIncidente, idUsuario, ahora);
   }

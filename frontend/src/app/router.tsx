@@ -24,6 +24,7 @@ import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
 import { PorVerificarPage } from '../features/pendientes/pages/PorVerificarPage'
 import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
 import { PlanificacionPage } from '../features/planificacion/pages/PlanificacionPage'
+import { ConvertirReclamoPage } from '../features/reclamos/pages/ConvertirReclamoPage'
 import { ReclamoDetallePage } from '../features/reclamos/pages/ReclamoDetallePage'
 import { ReclamosPorRevisarPage } from '../features/reclamos/pages/ReclamosPorRevisarPage'
 
@@ -45,6 +46,7 @@ export const rutas: RouteObject[] = [
               // Bandeja de reclamos por mensajería (HU-23, CU-23 paso 10).
               { path: 'reclamos', element: <ReclamosPorRevisarPage /> },
               { path: 'reclamos/:id', element: <ReclamoDetallePage /> },
+              { path: 'reclamos/:id/convertir', element: <ConvertirReclamoPage /> },
               // Verificación remota (HU-09, CU-5 3b, #167): los mismos roles que pueden verificar.
               { path: 'por-verificar', element: <PorVerificarPage /> },
             ],

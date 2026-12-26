@@ -26,7 +26,11 @@ public record ReclamoDetalle(
     String direccion,
     Propuesta propuesta,
     List<Mensaje> mensajes,
-    List<Long> idsFotos) {
+    List<Long> idsFotos,
+    IncidenteGenerado incidente) {
+
+  /** El que generó al convertirse (CU-23 paso 12); null si no se convirtió. */
+  public record IncidenteGenerado(Long id, String numero) {}
 
   /** Con coordenadas, para ubicarla en el mapa junto a la que mandó la persona. */
   public record InstalacionReclamo(

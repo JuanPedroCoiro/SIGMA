@@ -94,4 +94,67 @@ describe('bandeja «Reclamos por revisar» (HU-23, #186)', () => {
       '/reclamos',
     )
   })
+
+  it('descartar_conMotivo_quedaDescartado', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/reclamos/1')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Descartar REC-0001' })
+    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'BROMA' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar descarte' }))
+
+    expect(await screen.findByText('Este reclamo fue descartado.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument()
+    expect(base.reclamos.find((r) => r.id === 1)?.estado).toBe('DESCARTADO')
+  })
+
+  it('descartar_otroSinDetalle_loPide', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/reclamos/1')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Descartar REC-0001' })
+    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'OTRO' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar descarte' }))
+
+    expect(await within(dialogo).findByText('Detallá el motivo.')).toBeVisible()
+    expect(base.reclamos.find((r) => r.id === 1)?.estado).toBe('POR_REVISAR')
+  })
+
+  it('convertir_completaElAsistenteYQuedaEnlazadoAlIncidente', async () => {
+    base.idSesion = ID_OPERADOR
+    renderizarRuta('/reclamos/1')
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Convertir' }))
+    expect(await screen.findByRole('heading', { name: 'Convertir REC-0001' })).toBeVisible()
+    expect(screen.getByText('Origen: Mensajería')).toBeVisible()
+    expect(screen.getByText('INST-001 — Cruce Ficticio 1', { selector: 'span' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+
+    const categoria = await screen.findByLabelText('Categoría de la falla')
+    await screen.findByRole('option', { name: 'Semáforo apagado' })
+    // La propuesta de la IA no se carga sola.
+    expect(categoria).toHaveValue('')
+    fireEvent.change(categoria, { target: { value: '1' } })
+    expect(screen.getByLabelText('Descripción')).toHaveValue(
+      'La luz roja no prende en ningún sentido.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Pasaron las fotos del reclamo.')
+    expect(screen.getByRole('link', { name: 'Volver a los reclamos' })).toBeVisible()
+    const convertido = base.reclamos.find((r) => r.id === 1)
+    expect(convertido?.estado).toBe('CONVERTIDO')
+    expect(base.incidentes.find((i) => i.id === convertido?.idIncidente)?.origen).toBe('MENSAJERIA')
+  })
+
+  it('convertir_unReclamoYaDecidido_loIndica', async () => {
+    base.idSesion = ID_OPERADOR
+    base.reclamos.find((r) => r.id === 1)!.estado = 'DESCARTADO'
+    renderizarRuta('/reclamos/1/convertir')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('ya no está por revisar')
+  })
 })

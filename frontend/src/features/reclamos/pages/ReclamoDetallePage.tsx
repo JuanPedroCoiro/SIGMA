@@ -4,6 +4,7 @@ import { formatearFechaHoraMontevideo } from '../../../shared/lib/fechas'
 import { MapaInstalaciones, type UbicacionMapa } from '../../activos/components/MapaInstalaciones'
 import { etiquetaInstalacion } from '../../activos/etiquetas'
 import { useReclamo } from '../hooks/useReclamos'
+import { AccionDescartar } from '../components/AccionDescartar'
 import { ETIQUETA_CANAL, urlFotoReclamo, type MensajeReclamo, type ReclamoDetalle } from '../types'
 import './ReclamoDetallePage.css'
 
@@ -54,7 +55,8 @@ function textoMensaje(mensaje: MensajeReclamo) {
 
 /**
  * Detalle del reclamo (HU-23, CU-23 paso 10), Operador y Jefatura: lo que dijo la persona, dónde
- * es, las fotos y la propuesta de la IA, que es solo una sugerencia. Convertir o descartar es #187.
+ * es, las fotos y la propuesta de la IA, que es solo una sugerencia. Desde acá se convierte en
+ * incidente o se descarta.
  */
 export function ReclamoDetallePage() {
   const id = Number(useParams().id)
@@ -79,6 +81,25 @@ export function ReclamoDetallePage() {
         <Link to="/reclamos">← Reclamos por revisar</Link>
       </p>
       <h1>{datos.numero}</h1>
+
+      {datos.estado === 'POR_REVISAR' && (
+        <div className="reclamo-acciones">
+          <Link to={`/reclamos/${datos.id}/convertir`} className="boton boton-primario">
+            Convertir
+          </Link>
+          <AccionDescartar id={datos.id} numero={datos.numero} />
+        </div>
+      )}
+      {datos.estado === 'CONVERTIDO' && datos.incidente && (
+        <p className="alerta alerta-exito" role="status">
+          Este reclamo generó el incidente {datos.incidente.numero}.
+        </p>
+      )}
+      {datos.estado === 'DESCARTADO' && (
+        <p className="alerta alerta-exito" role="status">
+          Este reclamo fue descartado.
+        </p>
+      )}
 
       <dl className="reclamo-datos">
         <dt>Canal</dt>

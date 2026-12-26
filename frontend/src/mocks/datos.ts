@@ -165,6 +165,7 @@ export type ReclamoSimulado = {
   fotoEsSemaforo: boolean | null
   mensajes: MensajeReclamo[]
   idsFotos: number[]
+  idIncidente?: number
 }
 
 type Base = {

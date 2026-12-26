@@ -2,7 +2,9 @@ package com.ciemsa.sigma.reclamos.application;
 
 import com.ciemsa.sigma.activos.Instalacion;
 import com.ciemsa.sigma.ot.domain.CategoriaFalla;
+import com.ciemsa.sigma.ot.domain.Incidente;
 import com.ciemsa.sigma.reclamos.application.ReclamoDetalle.CategoriaPropuesta;
+import com.ciemsa.sigma.reclamos.application.ReclamoDetalle.IncidenteGenerado;
 import com.ciemsa.sigma.reclamos.application.ReclamoDetalle.InstalacionReclamo;
 import com.ciemsa.sigma.reclamos.application.ReclamoDetalle.Mensaje;
 import com.ciemsa.sigma.reclamos.application.ReclamoDetalle.Propuesta;
@@ -94,7 +96,8 @@ public class BandejaReclamosService {
             .toList(),
         fotos.findByIdReclamoOrderByCreadoEnAscIdAsc(idReclamo).stream()
             .map(FotoReclamo::getId)
-            .toList());
+            .toList(),
+        incidente(reclamo.getIdIncidente()));
   }
 
   /** Una foto, solo si es de ese reclamo. */
@@ -123,6 +126,13 @@ public class BandejaReclamosService {
             instalacion.getNombre(),
             instalacion.getLatitud(),
             instalacion.getLongitud());
+  }
+
+  private IncidenteGenerado incidente(Long id) {
+    Incidente incidente = id == null ? null : entityManager.find(Incidente.class, id);
+    return incidente == null
+        ? null
+        : new IncidenteGenerado(incidente.getId(), incidente.getNumero());
   }
 
   private CategoriaPropuesta categoria(Long id) {

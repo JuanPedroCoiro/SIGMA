@@ -4,7 +4,7 @@ import { MapaInstalaciones } from '../../../activos/components/MapaInstalaciones
 import { useInstalacionesMapa } from '../../../activos/hooks/useInstalaciones'
 import type { Instalacion } from '../../../activos/types'
 import type { CamposIncidente } from '../../esquemas'
-import { ETIQUETA_ORIGEN, ORIGENES_INCIDENTE } from '../../types'
+import { ETIQUETA_ORIGEN, ORIGENES_MANUALES } from '../../types'
 import { MensajeError } from './MensajeError'
 import { propsError } from './pasos'
 
@@ -29,6 +29,8 @@ export function PasoDonde({ instalacion, onInstalacion }: Props) {
   } = useFormContext<CamposIncidente>()
   const mapa = useInstalacionesMapa()
   const elegida = useWatch({ control, name: 'idInstalacion' }) === null ? null : instalacion
+  // Al convertir un reclamo el origen ya está dado: no se elige.
+  const porMensajeria = useWatch({ control, name: 'origen' }) === 'MENSAJERIA'
 
   /** Lo mismo que elegirla en el buscador. */
   function elegirEnElMapa(elegidaEnElMapa: Instalacion) {
@@ -62,16 +64,20 @@ export function PasoDonde({ instalacion, onInstalacion }: Props) {
           <MensajeError campo="idInstalacion" />
         </div>
 
-        <fieldset className="registrar-incidente-opciones" {...propsError(errors, 'origen')}>
-          <legend>Origen</legend>
-          {ORIGENES_INCIDENTE.map((origen) => (
-            <label key={origen}>
-              <input type="radio" value={origen} {...register('origen')} />
-              {ETIQUETA_ORIGEN[origen]}
-            </label>
-          ))}
-          <MensajeError campo="origen" />
-        </fieldset>
+        {porMensajeria ? (
+          <p>Origen: {ETIQUETA_ORIGEN.MENSAJERIA}</p>
+        ) : (
+          <fieldset className="registrar-incidente-opciones" {...propsError(errors, 'origen')}>
+            <legend>Origen</legend>
+            {ORIGENES_MANUALES.map((origen) => (
+              <label key={origen}>
+                <input type="radio" value={origen} {...register('origen')} />
+                {ETIQUETA_ORIGEN[origen]}
+              </label>
+            ))}
+            <MensajeError campo="origen" />
+          </fieldset>
+        )}
       </div>
       <div className="registrar-incidente-mapa">
         <MapaInstalaciones

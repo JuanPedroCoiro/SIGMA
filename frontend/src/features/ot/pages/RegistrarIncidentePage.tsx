@@ -79,6 +79,15 @@ function esEstadoDesdeMapa(estado: unknown): estado is EstadoDesdeMapa {
   )
 }
 
+/** Lo que cambia cuando el incidente sale de un reclamo por mensajería (HU-23, CU-23 paso 11). */
+export type Conversion = {
+  descripcion: string
+  instalacion: Instalacion | null
+  /** Las del reclamo: el backend las pasa al incidente. */
+  cantidadFotos: number
+  registrar: (datos: ValoresIncidente) => Promise<IncidenteResponse>
+}
+
 /** Lo que no se pudo subir al registrar, para reintentarlo. */
 type SinSubir = { fotos: File[]; video: File | null }
 
@@ -89,6 +98,16 @@ type SinSubir = { fotos: File[]; video: File | null }
  * suben después de crear el incidente, cada uno en su pedido.
  */
 export function RegistrarIncidentePage() {
+  return (
+    <section className="registrar-incidente">
+      <h1>Registrar incidente</h1>
+      <RegistroIncidente ruta={RUTA} />
+    </section>
+  )
+}
+
+/** El asistente y su resultado. Lo usan el registro y la conversión de un reclamo (HU-23). */
+export function RegistroIncidente({ ruta, conversion }: { ruta: string; conversion?: Conversion }) {
   const navigate = useNavigate()
   const location = useLocation()
   const estado = esEstadoRegistro(location.state) ? location.state : null
@@ -97,15 +116,15 @@ export function RegistrarIncidentePage() {
   const [videoSinSubir, setVideoSinSubir] = useState<File | null>(null)
 
   function mostrar(nuevo: EstadoRegistro) {
-    navigate(RUTA, { replace: true, state: nuevo })
+    navigate(ruta, { replace: true, state: nuevo })
   }
 
   return (
-    <section className="registrar-incidente">
-      <h1>Registrar incidente</h1>
+    <>
       {estado ? (
         <ResultadoRegistro
           estado={estado}
+          conversion={conversion}
           fotosSinSubir={fotosSinSubir}
           videoSinSubir={videoSinSubir}
           onFotosSubidas={(cantidad) => {
@@ -121,11 +140,12 @@ export function RegistrarIncidentePage() {
           onOtro={() => {
             setFotosSinSubir([])
             setVideoSinSubir(null)
-            navigate(RUTA)
+            navigate(ruta)
           }}
         />
       ) : (
         <AsistenteIncidente
+          conversion={conversion}
           onRegistrado={(registrado, sinSubir) => {
             setFotosSinSubir(sinSubir.fotos)
             setVideoSinSubir(sinSubir.video)
@@ -133,11 +153,12 @@ export function RegistrarIncidentePage() {
           }}
         />
       )}
-    </section>
+    </>
   )
 }
 
 function ResultadoRegistro({
+  conversion,
   estado: { resultado, fotosSubidas, errorFotos, videoSubido, errorVideo },
   fotosSinSubir,
   videoSinSubir,
@@ -147,6 +168,7 @@ function ResultadoRegistro({
   onErrorVideo,
   onOtro,
 }: {
+  conversion?: Conversion
   estado: EstadoRegistro
   fotosSinSubir: readonly File[]
   videoSinSubir: File | null
@@ -200,6 +222,7 @@ function ResultadoRegistro({
         )}
         {fotosSubidas > 0 && ` ${textoFotosAdjuntas(fotosSubidas)}`}
         {videoSubido && ' Se adjuntó el video.'}
+        {conversion && conversion.cantidadFotos > 0 && ' Pasaron las fotos del reclamo.'}
       </p>
       {errorFotos && (
         <div className="alerta alerta-error registrar-incidente-error-fotos" role="alert">
@@ -237,9 +260,15 @@ function ResultadoRegistro({
             Ver {ot.numero}
           </Link>
         )}
-        <button type="button" className="boton boton-primario" onClick={onOtro}>
-          Registrar otro incidente
-        </button>
+        {conversion ? (
+          <Link to="/reclamos" className="boton boton-primario">
+            Volver a los reclamos
+          </Link>
+        ) : (
+          <button type="button" className="boton boton-primario" onClick={onOtro}>
+            Registrar otro incidente
+          </button>
+        )}
       </div>
     </div>
   )
@@ -251,8 +280,10 @@ function ResultadoRegistro({
  * navegador vuelve al paso anterior; no se puede saltar a un paso sin completar los anteriores.
  */
 function AsistenteIncidente({
+  conversion,
   onRegistrado,
 }: {
+  conversion?: Conversion
   /** `sinSubir`: las fotos y el video que no se pudieron subir, para reintentar. */
   onRegistrado: (estado: EstadoRegistro, sinSubir: SinSubir) => void
 }) {
@@ -263,6 +294,8 @@ function AsistenteIncidente({
   const [desdeMapa] = useState(() =>
     esEstadoDesdeMapa(location.state) ? location.state.instalacion : null,
   )
+  const instalacionInicial = conversion ? conversion.instalacion : desdeMapa
+  const fotosDelReclamo = conversion?.cantidadFotos ?? 0
   const registrar = useRegistrarIncidente()
   const subirFotos = useSubirFotosIncidente()
   const subirVideo = useSubirVideoIncidente()
@@ -284,7 +317,11 @@ function AsistenteIncidente({
   const esquema = useMemo(() => crearEsquemaIncidente(catalogo), [catalogo])
   const formulario = useForm<CamposIncidente, unknown, ValoresIncidente>({
     resolver: zodResolver(esquema),
-    defaultValues: { ...VALORES_INICIALES, idInstalacion: desdeMapa?.id ?? null },
+    defaultValues: {
+      ...VALORES_INICIALES,
+      idInstalacion: instalacionInicial?.id ?? null,
+      ...(conversion && { origen: 'MENSAJERIA', descripcion: conversion.descripcion }),
+    },
   })
   const {
     handleSubmit,
@@ -296,7 +333,7 @@ function AsistenteIncidente({
     formState: { isSubmitting },
   } = formulario
 
-  const [instalacion, setInstalacion] = useState<Instalacion | null>(desdeMapa)
+  const [instalacion, setInstalacion] = useState<Instalacion | null>(instalacionInicial)
   /** El paso más avanzado al que se llegó con los anteriores válidos. */
   const [pasoMaximo, setPasoMaximo] = useState<NumeroPaso>(1)
   /** Si se vino desde el resumen con «Editar»: el botón principal vuelve al resumen. */
@@ -381,7 +418,7 @@ function AsistenteIncidente({
     setAlerta(null)
     let resultado: IncidenteResponse
     try {
-      resultado = await registrar.mutateAsync(valores)
+      resultado = await (conversion?.registrar ?? registrar.mutateAsync)(valores)
     } catch (error) {
       const general = aplicarErroresDelServidor(error, setError, CAMPOS)
       const conError = CAMPOS.find((campo) => getFieldState(campo).error)
@@ -476,6 +513,7 @@ function AsistenteIncidente({
             onFotos={setFotos}
             video={video}
             onVideo={setVideo}
+            fotosDelReclamo={fotosDelReclamo}
           />
         )}
         {paso === 3 && (
@@ -485,6 +523,7 @@ function AsistenteIncidente({
             fotos={fotos}
             video={video}
             onEditar={editar}
+            fotosDelReclamo={fotosDelReclamo}
           />
         )}
 
