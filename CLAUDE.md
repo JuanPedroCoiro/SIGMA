@@ -33,7 +33,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 - `activos`: Instalacion, Equipo
 - `ot`: Incidente, OrdenTrabajo, Reprogramacion, Adjunto, Organismo, CategoriaFalla, ReglaSLA
-- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183); conversación guiada, modelo de IA (`ModeloIA`: simulado) y `UsoModeloIa` (#184)
+- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183); conversación guiada, modelo de IA (`ModeloIA`: Anthropic y simulado) y `UsoModeloIa` (#184)
 - `planificacion`
 - `inventario`: Material, MovimientoStock
 - `pendientes`
