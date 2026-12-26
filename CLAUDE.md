@@ -46,7 +46,7 @@ Estructura según el módulo (completa donde hay reglas, mínima donde hay altas
 - `ot` y `reclamos`: cuatro capas `api` / `application` / `domain` / `infrastructure`, con los repositorios Spring Data en `infrastructure`.
 - Módulos livianos (`activos`, `inventario`, `auditoria`, `administracion`): controller + servicio + entidad JPA + repositorio + DTO (records). Sin `infrastructure`.
 - Solo consultas (`pendientes`, `planificacion`): servicio + controller con consultas de lectura que devuelven DTO.
-- Fuera de `ot`, `infrastructure` solo para adaptadores reales (`AlmacenArchivos`, `LectorPlanilla`).
+- Fuera de `ot` y `reclamos`, `infrastructure` solo para adaptadores reales (`AlmacenArchivos`, `LectorPlanilla`).
 - Un solo modelo: las entidades JPA son el dominio.
 - Entre módulos: llamar al servicio del otro módulo o publicar eventos de Spring en la misma transacción. Referenciar por id al escribir; joins al leer.
 - Los paquetes se crean cuando una historia los necesita, no antes.

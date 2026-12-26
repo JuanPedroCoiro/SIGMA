@@ -1,6 +1,7 @@
 /* Planificación semanal (#137). Primero el celular: un día por vez. */
 .planificacion {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -23,7 +24,13 @@
 
 .planificacion-contenido {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
+}
+
+/* Mientras llega otra semana, lo que se ve es de la anterior (#204). */
+.planificacion-contenido[inert] {
+  opacity: 0.5;
 }
 
 .planificacion-selector {
@@ -127,6 +134,15 @@
   background: var(--superficie);
   border: 1px solid var(--borde);
   border-radius: 0.5rem;
+}
+
+/* Las atrasadas, en rojo (#137). */
+.planificacion-atrasadas {
+  border-color: var(--error);
+}
+
+.planificacion-atrasadas h2 {
+  color: var(--error);
 }
 
 /* En la PC: los 7 días y las pendientes al costado. */

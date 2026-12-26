@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { etiquetaDia, lunesDe, porVencer, sumarDias } from './semana'
+import { esFechaValida, etiquetaDia, lunesDe, porVencer, sumarDias } from './semana'
 
 const HORA = 3_600_000
 
@@ -28,5 +28,12 @@ describe('fechas de la semana (#137)', () => {
     expect(porVencer({ fechaLimite: en(30), vencida: false }, ahora)).toBe(false)
     expect(porVencer({ fechaLimite: en(-1), vencida: true }, ahora)).toBe(false)
     expect(porVencer({ fechaLimite: null, vencida: false }, ahora)).toBe(false)
+  })
+
+  it('esFechaValida_soloFechasQueExisten', () => {
+    expect(esFechaValida('2026-12-21')).toBe(true)
+    expect(esFechaValida('2026-13-45')).toBe(false)
+    expect(esFechaValida('2026-02-30')).toBe(false)
+    expect(esFechaValida('mañana')).toBe(false)
   })
 })

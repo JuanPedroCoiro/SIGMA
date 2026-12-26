@@ -18,4 +18,10 @@ public record AsignarOtsRequest(
     @NotNull(message = "Elegí la cuadrilla.") Long idCuadrilla,
     @NotNull(message = "Elegí la fecha de ejecución.") LocalDate fechaEjecucion,
     MotivoReprogramacion motivo,
-    @Size(max = 500, message = "El detalle admite hasta 500 caracteres.") String detalle) {}
+    @Size(max = 500, message = "El detalle admite hasta 500 caracteres.") String detalle) {
+
+  /** El largo se mide sin los espacios de los extremos, como en el dominio (#204). */
+  public AsignarOtsRequest {
+    detalle = detalle == null ? null : detalle.strip();
+  }
+}

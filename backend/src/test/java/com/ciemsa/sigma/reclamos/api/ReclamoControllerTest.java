@@ -4,6 +4,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,11 +15,15 @@ import com.ciemsa.sigma.activos.InstalacionRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
 import com.ciemsa.sigma.reclamos.domain.AutorMensaje;
 import com.ciemsa.sigma.reclamos.domain.CanalReclamo;
+import com.ciemsa.sigma.reclamos.domain.FotoReclamo;
 import com.ciemsa.sigma.reclamos.domain.MensajeReclamo;
 import com.ciemsa.sigma.reclamos.domain.Reclamo;
 import com.ciemsa.sigma.reclamos.domain.TipoMensaje;
+import com.ciemsa.sigma.reclamos.infrastructure.FotoReclamoRepository;
 import com.ciemsa.sigma.reclamos.infrastructure.MensajeReclamoRepository;
 import com.ciemsa.sigma.reclamos.infrastructure.ReclamoRepository;
+import com.ciemsa.sigma.shared.archivos.AlmacenArchivos;
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import java.math.BigDecimal;
@@ -29,6 +35,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -43,12 +50,15 @@ class ReclamoControllerTest {
 
   private static final String RECLAMOS = "/api/v1/reclamos";
   private static final Instant AHORA = Instant.parse("2026-12-19T13:00:00Z");
+  private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3};
 
   @Autowired private WebApplicationContext context;
   @Autowired private ReclamoRepository reclamos;
   @Autowired private MensajeReclamoRepository mensajes;
   @Autowired private InstalacionRepository instalaciones;
   @Autowired private OrganismoRepository organismos;
+  @Autowired private FotoReclamoRepository fotos;
+  @Autowired private AlmacenArchivos almacenArchivos;
 
   private MockMvc mvc;
   private Long idInstalacion;
@@ -115,11 +125,27 @@ class ReclamoControllerTest {
   }
 
   @Test
-  void foto_deOtroReclamo_404() throws Exception {
+  void foto_delReclamo_devuelveLaImagenConCachePrivada() throws Exception {
     Reclamo reclamo = porRevisar("rec-foto", AHORA);
+    FotoReclamo foto = conFoto(reclamo);
 
     mvc.perform(
-            get(RECLAMOS + "/" + reclamo.getId() + "/fotos/999999").with(user(en(Rol.OPERADOR))))
+            get(RECLAMOS + "/" + reclamo.getId() + "/fotos/" + foto.getId())
+                .with(user(en(Rol.OPERADOR))))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType("image/jpeg"))
+        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "max-age=3600, private"))
+        .andExpect(content().bytes(JPEG));
+  }
+
+  @Test
+  void foto_deOtroReclamo_404() throws Exception {
+    Reclamo reclamo = porRevisar("rec-foto", AHORA);
+    FotoReclamo ajena = conFoto(porRevisar("rec-otro", AHORA));
+
+    mvc.perform(
+            get(RECLAMOS + "/" + reclamo.getId() + "/fotos/" + ajena.getId())
+                .with(user(en(Rol.OPERADOR))))
         .andExpect(status().isNotFound());
   }
 
@@ -146,6 +172,12 @@ class ReclamoControllerTest {
     ReflectionTestUtils.setField(reclamo, "idInstalacion", idInstalacion);
     reclamo.confirmar(confirmadoEn);
     return reclamos.saveAndFlush(reclamo);
+  }
+
+  private FotoReclamo conFoto(Reclamo reclamo) {
+    String ubicacion = almacenArchivos.guardar(JPEG, TipoImagen.JPEG.extension());
+    return fotos.saveAndFlush(
+        FotoReclamo.nueva(reclamo.getId(), TipoImagen.JPEG, JPEG.length, ubicacion));
   }
 
   /** Una sesión con ese rol: la bandeja no usa el usuario, solo el rol. */

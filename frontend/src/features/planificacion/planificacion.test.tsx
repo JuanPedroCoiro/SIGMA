@@ -1,9 +1,11 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { base, type OrdenSimulada } from '../../mocks/datos'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
 import { lunesDe, sumarDias } from './semana'
+import { http } from 'msw'
+import { servidor } from '../../mocks/servidor'
 
 // Datos de la API simulada (src/mocks/datos.ts): OT-0001 asignada a Norte para hoy (vence en 46 h),
 // OT-0002 en pausa por UTE (Norte, hoy) y OT-0003 pendiente sin asignar.
@@ -94,12 +96,48 @@ describe('planificación semanal (HU-06, CU-6, #137)', () => {
     expect(screen.queryByRole('link', { name: 'OT-0001' })).not.toBeInTheDocument()
   })
 
+  it('fechaInvalidaEnLaDireccion_muestraLaSemanaActual', async () => {
+    renderizarRuta('/planificacion?desde=2026-13-45')
+
+    const norte = await filaDe('Cuadrilla Norte')
+    expect(within(norte).getByRole('link', { name: 'OT-0001' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Esta semana' })).not.toBeInTheDocument()
+  })
+
+  it('cambiarDeSemana_marcaLaGrillaComoCargando', async () => {
+    renderizarRuta('/planificacion')
+    await filaDe('Cuadrilla Norte')
+    // La semana siguiente no llega hasta soltarla: queda a la vista el estado intermedio.
+    let soltar = () => {}
+    const espera = new Promise<void>((resolver) => {
+      soltar = resolver
+    })
+    servidor.use(
+      // Al no devolver nada, después de esperar responde la API simulada de siempre.
+      http.get('/api/v1/planificacion', async () => {
+        await espera
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Semana siguiente →' }))
+
+    expect(await screen.findByText('Cargando la semana...')).toBeVisible()
+    const contenido = screen
+      .getByRole('table', { name: 'Planificación semanal' })
+      .closest('.planificacion-contenido')
+    expect(contenido).toHaveAttribute('inert')
+
+    soltar()
+    await waitFor(() => expect(contenido).not.toHaveAttribute('inert'))
+  })
+
   it('atrasada_apareceParaReprogramarla', async () => {
     orden(1).fechaEjecucion = sumarDias(lunesDe(hoyEnMontevideo()), -3)
     renderizarRuta('/planificacion')
 
     const atrasadas = await screen.findByRole('region', { name: 'Atrasadas' })
     expect(atrasadas).toHaveTextContent('Cuadrilla Norte')
+    expect(atrasadas).toHaveClass('planificacion-atrasadas')
     expect(within(atrasadas).getByRole('button', { name: 'Mover a… OT-0001' })).toBeVisible()
   })
 
