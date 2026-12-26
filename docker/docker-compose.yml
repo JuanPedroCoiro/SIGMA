@@ -40,11 +40,15 @@ services:
       SIGMA_TELEGRAM_HABILITADO: ${SIGMA_TELEGRAM_HABILITADO:-false}
       SIGMA_TELEGRAM_TOKEN: ${SIGMA_TELEGRAM_TOKEN:-}
       SIGMA_TELEGRAM_SECRETO: ${SIGMA_TELEGRAM_SECRETO:-}
-      # Modelo de IA de la conversación (#184): ninguno si no se define.
+      # Modelo de IA de la conversación (#184): ninguno si no se define. Con anthropic, exige la clave
+      # y los precios.
       SIGMA_IA_PROVEEDOR: ${SIGMA_IA_PROVEEDOR:-ninguno}
       SIGMA_IA_TOPE_MENSUAL_USD: ${SIGMA_IA_TOPE_MENSUAL_USD:-5}
       SIGMA_IA_PRECIO_ENTRADA: ${SIGMA_IA_PRECIO_ENTRADA:-0}
       SIGMA_IA_PRECIO_SALIDA: ${SIGMA_IA_PRECIO_SALIDA:-0}
+      SIGMA_IA_CLAVE: ${SIGMA_IA_CLAVE:-}
+      # Con su valor por defecto: una variable vacía no toma el de application.properties.
+      SIGMA_IA_MODELO: ${SIGMA_IA_MODELO:-claude-haiku-5-5}
     ports:
       - '8081:8080'
     volumes:
