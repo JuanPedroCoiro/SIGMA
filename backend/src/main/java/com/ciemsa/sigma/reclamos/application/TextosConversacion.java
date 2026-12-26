@@ -4,9 +4,10 @@ package com.ciemsa.sigma.reclamos.application;
 final class TextosConversacion {
 
   static final String BIENVENIDA =
-      "Hola, soy el asistente automático de CIEMSA para avisar fallas en semáforos. Usamos lo que"
-          + " mandes solo para atender el reclamo (Ley 18.331). No escribas datos personales, como"
-          + " tu nombre, cédula o teléfono.";
+      "Hola, soy el asistente automático de CIEMSA para avisar fallas en semáforos. Para entender"
+          + " tus mensajes usamos un servicio externo de inteligencia artificial. Lo que mandes se"
+          + " usa solo para atender el reclamo (Ley 18.331). No escribas datos personales, como tu"
+          + " nombre, cédula o teléfono.";
 
   // --- Dónde ---
   static final String DONDE =
