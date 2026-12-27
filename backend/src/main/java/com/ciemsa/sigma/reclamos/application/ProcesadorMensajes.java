@@ -64,15 +64,20 @@ public class ProcesadorMensajes implements DisposableBean {
     executor.execute(() -> procesar(mensaje));
   }
 
-  /** Encola un envío que no contesta un mensaje, detrás de lo que ya está en la cola. */
-  void encolarEnvio(Long idReclamo, Runnable envio) {
+  /**
+   * Encola algo de un reclamo que no contesta un mensaje (un aviso, la propuesta de la IA), detrás
+   * de lo que ya está en la cola. {@code nombre} es para el log. Lanza {@link
+   * TaskRejectedException} como {@link #encolar}.
+   */
+  void encolarTarea(Long idReclamo, String nombre, Runnable tarea) {
     executor.execute(
         () -> {
           try {
-            envio.run();
+            tarea.run();
           } catch (RuntimeException ex) {
             log.error(
-                "Falló el aviso del reclamo {} ({})",
+                "Falló {} del reclamo {} ({})",
+                nombre,
                 idReclamo,
                 ex.getClass().getSimpleName(),
                 ExcepcionSinMensaje.de(ex));

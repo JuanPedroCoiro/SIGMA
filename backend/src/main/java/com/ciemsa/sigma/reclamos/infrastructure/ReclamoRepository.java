@@ -7,6 +7,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
 
@@ -23,4 +27,29 @@ public interface ReclamoRepository extends JpaRepository<Reclamo, Long> {
    * abandona los que siguen En conversación (CU-23 *a).
    */
   List<Reclamo> findByEstadoAndUltimoMensajeEnLessThanEqual(EstadoReclamo estado, Instant limite);
+
+  /**
+   * Guarda la propuesta de la IA (#185) solo si el reclamo sigue Por revisar; devuelve 0 si el
+   * Operador ya decidió. En su propia transacción, corta.
+   *
+   * <p>No sube {@code version}, a propósito: el Operador puede estar decidiendo con el reclamo ya
+   * leído, y una sugerencia no puede darle un 409. En ese caso su decisión escribe todas las
+   * columnas y la propuesta queda como él la leyó, igual que en la bitácora. Por eso {@link
+   * Reclamo} no puede llevar {@code @DynamicUpdate}.
+   */
+  @Modifying
+  @Transactional
+  @Query(
+      """
+      update Reclamo r
+      set r.idCategoriaFallaPropuesta = :idCategoriaFalla,
+          r.idInstalacionPropuesta = :idInstalacion,
+          r.modificadoEn = :ahora
+      where r.id = :id and r.estado = com.ciemsa.sigma.reclamos.domain.EstadoReclamo.POR_REVISAR
+      """)
+  int guardarPropuesta(
+      @Param("id") Long id,
+      @Param("idCategoriaFalla") Long idCategoriaFalla,
+      @Param("idInstalacion") Long idInstalacion,
+      @Param("ahora") Instant ahora);
 }

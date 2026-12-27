@@ -45,8 +45,8 @@ public class GastoModeloService {
         && uso.get().getTopeAvisadoEn() == null
         && usos.marcarTopeAvisado(mes, clock.instant()) == 1) {
       log.warn(
-          "Se llegó al tope de gasto del modelo de IA de {} USD: la conversación sigue con"
-              + " preguntas fijas hasta el mes que viene",
+          "Se llegó al tope de gasto del modelo de IA de {} USD: hasta el mes que viene, la"
+              + " conversación sigue con preguntas fijas y los reclamos quedan sin propuesta",
           propiedades.topeMensualUsd());
     }
     return false;

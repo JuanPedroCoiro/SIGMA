@@ -2,8 +2,10 @@ package com.ciemsa.sigma.activos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
+import com.ciemsa.sigma.activos.dto.InstalacionCandidata;
 import com.ciemsa.sigma.activos.dto.InstalacionCercana;
 import com.ciemsa.sigma.activos.dto.InstalacionFicha;
 import com.ciemsa.sigma.activos.dto.InstalacionResponse;
@@ -111,6 +113,33 @@ class InstalacionServiceTest {
                 new BigDecimal("-34.900000"), new BigDecimal("-56.100000"), 2000, 2))
         .extracting(InstalacionCercana::codigo)
         .containsExactly("A", "B");
+  }
+
+  // --- Candidatas para la propuesta de la IA (#185) ---
+
+  @Test
+  void candidatasActivas_llevanLaDireccionYNoLosMetros() {
+    when(instalacionRepository.findByActivaTrueOrderByCodigoAsc()).thenReturn(red());
+
+    assertThat(instalacionService.candidatasActivas())
+        .hasSize(4)
+        .contains(
+            new InstalacionCandidata(null, "DEV-004", "Cruce Dev 04", "Ruta 9", "Km 26", null));
+  }
+
+  @Test
+  void candidatasCercanas_enOrdenConSusMetrosYSinLasLejanas() {
+    when(instalacionRepository.findByActivaTrueOrderByCodigoAsc())
+        .thenReturn(
+            List.of(
+                en("LEJOS", "-34.920000"), en("MEDIA", "-34.910000"), en("CERCA", "-34.901000")));
+    BigDecimal latitud = new BigDecimal("-34.900000");
+    BigDecimal longitud = new BigDecimal("-56.100000");
+
+    assertThat(instalacionService.candidatasCercanas(latitud, longitud, 2000, 10))
+        .extracting(InstalacionCandidata::codigo, InstalacionCandidata::metros)
+        .containsExactly(tuple("CERCA", 111L), tuple("MEDIA", 1112L));
+    assertThat(instalacionService.candidatasCercanas(latitud, longitud, 2000, 1)).hasSize(1);
   }
 
   private static List<Instalacion> red() {

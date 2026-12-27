@@ -79,7 +79,8 @@ class ConversacionConModeloTest extends PruebaConversacion {
         .containsEntry("estado", "POR_REVISAR")
         .containsEntry("codigo", "CV-002")
         .containsEntry("descripcion", TODO_JUNTO);
-    assertThat(uso("llamadas")).isEqualTo(1);
+    // El primer mensaje y, al confirmar, la propuesta (#185)
+    assertThat(uso("llamadas")).isEqualTo(2);
     assertThat(uso("tokens_entrada")).isPositive();
   }
 

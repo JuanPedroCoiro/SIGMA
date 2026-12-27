@@ -140,8 +140,10 @@ public abstract class PruebaConversacion {
     return ultima();
   }
 
+  /** Dos veces: el mensaje que confirma encola detrás la propuesta de la IA (#185). */
   private Respuesta ultima() {
     try {
+      procesador.esperarCola(ESPERA);
       procesador.esperarCola(ESPERA);
     } catch (Exception ex) {
       throw new IllegalStateException(ex);
@@ -206,7 +208,7 @@ public abstract class PruebaConversacion {
         chat);
   }
 
-  private void instalacion(
+  protected void instalacion(
       String codigo, String nombre, String ruta, String direccion, String lat, String lon) {
     jdbc.update(
         "INSERT INTO instalacion (codigo, nombre, ruta_zona, direccion, latitud, longitud,"

@@ -35,8 +35,9 @@ class AvisoConversionListener {
             "Tu reclamo %s generó el incidente %s."
                 .formatted(aviso.numeroReclamo(), aviso.numeroIncidente()));
     try {
-      procesador.encolarEnvio(
+      procesador.encolarTarea(
           aviso.idReclamo(),
+          "el aviso",
           () -> envio.enviar(canal, aviso.idChat(), aviso.idReclamo(), respuesta));
     } catch (TaskRejectedException ex) {
       log.warn("No se avisó la conversión del reclamo {}: la cola está llena.", aviso.idReclamo());
