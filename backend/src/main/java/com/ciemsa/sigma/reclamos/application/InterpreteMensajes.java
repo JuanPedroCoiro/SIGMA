@@ -3,6 +3,7 @@ package com.ciemsa.sigma.reclamos.application;
 import com.ciemsa.sigma.reclamos.domain.ConsultaModelo;
 import com.ciemsa.sigma.reclamos.domain.DatoReclamo;
 import com.ciemsa.sigma.reclamos.domain.ModeloIA;
+import com.ciemsa.sigma.reclamos.domain.ModeloNoDisponibleException;
 import com.ciemsa.sigma.reclamos.domain.RespuestaModelo;
 import com.ciemsa.sigma.reclamos.infrastructure.ia.PropiedadesIa;
 import java.time.Duration;
@@ -76,7 +77,8 @@ class InterpreteMensajes {
 
   /**
    * En un hilo aparte, para cortar por el tiempo total: un timeout de lectura HTTP empieza de nuevo
-   * con cada byte. Solo se loguea la clase del error: el mensaje puede traer el texto.
+   * con cada byte. De un error se loguea solo la clase, porque el mensaje puede traer el texto; el
+   * de {@link ModeloNoDisponibleException} es seguro y dice el status.
    */
   private Optional<RespuestaModelo> llamar(ModeloIA modelo, ConsultaModelo consulta) {
     FutureTask<RespuestaModelo> llamada =
@@ -90,7 +92,9 @@ class InterpreteMensajes {
     } catch (ExecutionException ex) {
       log.warn(
           "Falló el modelo de IA ({}): se sigue con las preguntas fijas",
-          ex.getCause().getClass().getSimpleName());
+          ex.getCause() instanceof ModeloNoDisponibleException falla
+              ? falla.getMessage()
+              : ex.getCause().getClass().getSimpleName());
     } catch (InterruptedException ex) {
       llamada.cancel(true);
       Thread.currentThread().interrupt();

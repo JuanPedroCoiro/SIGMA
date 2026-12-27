@@ -93,7 +93,9 @@ class GastoModeloServiceTest extends PruebaConversacion {
             Duration.ofSeconds(8),
             new BigDecimal(tope),
             new BigDecimal("2"),
-            new BigDecimal("8"));
+            new BigDecimal("8"),
+            null,
+            null);
     return new GastoModeloService(usos, propiedades, reloj, zona);
   }
 }
