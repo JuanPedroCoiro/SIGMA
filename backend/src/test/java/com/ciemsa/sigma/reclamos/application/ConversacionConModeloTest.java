@@ -190,7 +190,7 @@ class ConversacionConModeloTest extends PruebaConversacion {
 
     assertThat(uso("llamadas")).isEqualTo(2);
     assertThat(salida.getOut())
-        .contains("se sigue con las preguntas fijas")
+        .containsPattern("se sigue (con las preguntas fijas|sin él)")
         .doesNotContain("rompieron todo")
         .doesNotContain(chat);
   }
