@@ -46,6 +46,31 @@ class LectorRespuestaModeloTest {
   }
 
   @Test
+  void leerPropuesta_losDosCampos() {
+    assertThat(lector.leerPropuesta("{\"categoria\":\" Otra \",\"codigoInstalacion\":\"A-1\"}"))
+        .contains(new PropuestaModelo("Otra", "A-1"));
+    assertThat(lector.leerPropuesta("{\"categoria\":null}"))
+        .contains(new PropuestaModelo(null, null));
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(
+      strings = {
+        "",
+        "Otra",
+        "[]",
+        "{\"categoria\":3}",
+        "{\"categoria\":[\"Otra\"]}",
+        "{\"categoria\":\"Otra\",\"aplicar\":true}",
+        "{\"categoria\":\"Otra\",\"instalacion\":\"A-1\"}",
+        "{\"categoria\":\"Otra\""
+      })
+  void leerPropuesta_loQueNoCumple_vacio(String respuesta) {
+    assertThat(lector.leerPropuesta(respuesta)).isEmpty();
+  }
+
+  @Test
   void leer_masLargoDeLoAdmitido_vacio() {
     assertThat(lector.leer("{\"instalacion\":\"" + "a".repeat(201) + "\"}")).isEmpty();
   }
