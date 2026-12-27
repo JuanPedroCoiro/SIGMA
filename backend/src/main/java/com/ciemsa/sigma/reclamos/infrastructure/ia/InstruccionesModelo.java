@@ -67,6 +67,9 @@ final class InstruccionesModelo {
       - "codigoInstalacion": el código de una de las "instalaciones", copiado igual, o null.
 
       Reglas para la categoría:
+      - Todas las categorías son de fallas del semáforo: sus luces, su columna, sus cables, su botón o su controlador.
+      - Si lo que está roto o dañado es otra cosa, como la calle, un auto o un cartel, usá null aunque el nombre de una categoría parezca coincidir.
+      - Que la persona no diga la palabra "semáforo" no alcanza para usar null: "La luz roja no prende" y "Chocaron la columna y quedó torcida" sí son de un semáforo.
       - Elegí la que describe la falla que contó la persona. No deduzcas una causa que no dijo.
       - Si no funciona ninguna luz, es el semáforo entero. Si falla una sola luz y las demás andan, es esa lámpara.
       - Usá "Otra", si está en la lista, solo cuando la falla del semáforo está clara y no entra en ninguna de las demás.
