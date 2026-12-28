@@ -6,12 +6,10 @@ import { etiquetaInstalacion } from '../../activos/etiquetas'
 import { useReclamo } from '../hooks/useReclamos'
 import { AccionDescartar } from '../components/AccionDescartar'
 import { ETIQUETA_CANAL, urlFotoReclamo, type MensajeReclamo, type ReclamoDetalle } from '../types'
+import { puntoDeLaPersona } from '../ubicacion'
 import './ReclamoDetallePage.css'
 
 const SIN_DATOS = 'Sin datos'
-
-/** El punto que mandó la persona va con id negativo: no es una instalación. */
-const ID_UBICACION_PERSONA = -1
 
 function mensajeDeError(error: unknown) {
   if (obtenerProblemDetail(error)?.status === 404) return 'No existe el reclamo.'
@@ -20,16 +18,8 @@ function mensajeDeError(error: unknown) {
 
 /** Lo que se marca en el mapa: la ubicación que mandó la persona y las instalaciones nombradas. */
 function puntosDelMapa(reclamo: ReclamoDetalle): UbicacionMapa[] {
-  const puntos: UbicacionMapa[] = []
-  if (reclamo.latitud !== null && reclamo.longitud !== null) {
-    puntos.push({
-      id: ID_UBICACION_PERSONA,
-      codigo: 'Reclamo',
-      nombre: 'ubicación que mandó la persona',
-      latitud: reclamo.latitud,
-      longitud: reclamo.longitud,
-    })
-  }
+  const persona = puntoDeLaPersona(reclamo)
+  const puntos: UbicacionMapa[] = persona ? [persona] : []
   for (const instalacion of [reclamo.instalacion, reclamo.propuesta.instalacion]) {
     if (instalacion && !puntos.some((p) => p.id === instalacion.id)) puntos.push(instalacion)
   }

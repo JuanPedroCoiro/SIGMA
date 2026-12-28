@@ -1,6 +1,8 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { base } from '../../mocks/datos'
+import { servidor } from '../../mocks/servidor'
 import { renderizarRuta } from '../../test/renderizarRuta'
 
 // Datos de la API simulada (src/mocks/datos.ts): por revisar, REC-0001 (Telegram, INST-001, dos
@@ -156,5 +158,40 @@ describe('bandeja «Reclamos por revisar» (HU-23, #186)', () => {
     renderizarRuta('/reclamos/1/convertir')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('ya no está por revisar')
+  })
+
+  it('convertir_siFallaUnaRecarga_noSePierdeLoCargado', async () => {
+    base.idSesion = ID_OPERADOR
+    const { queryClient } = renderizarRuta('/reclamos/1/convertir')
+    fireEvent.click(await screen.findByRole('button', { name: 'Siguiente' }))
+    fireEvent.change(await screen.findByLabelText('Descripción'), {
+      target: { value: 'Texto corregido por el operador.' },
+    })
+
+    servidor.use(http.get('/api/v1/reclamos/:id', () => new HttpResponse(null, { status: 500 })))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['reclamos', 1] }))
+    await waitFor(() => expect(queryClient.getQueryState(['reclamos', 1])?.status).toBe('error'))
+    // React Query avisa a la pantalla en el tick siguiente.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    expect(screen.getByLabelText('Descripción')).toHaveValue('Texto corregido por el operador.')
+    expect(screen.queryByText(/No se pudo cargar el reclamo/)).not.toBeInTheDocument()
+  })
+
+  it('convertir_conSoloLaUbicacion_laMuestraEnElMapa', async () => {
+    base.idSesion = ID_OPERADOR
+    const reclamo = base.reclamos.find((r) => r.id === 1)!
+    reclamo.idInstalacion = null
+    reclamo.idInstalacionPropuesta = null
+    renderizarRuta('/reclamos/1/convertir')
+
+    const mapa = await screen.findByRole('region', { name: 'Mapa de instalaciones' })
+    const punto = () => within(mapa).getByRole('button', { name: /ubicación que mandó la persona/ })
+    expect(punto()).toHaveClass('mapa-marcador-elegido')
+    expect(screen.getByText('Mandó su ubicación: está en el mapa.')).toBeVisible()
+
+    // Al elegir una instalación, el punto sigue a la vista para comparar.
+    fireEvent.click(await within(mapa).findByRole('button', { name: /INST-001/ }))
+    expect(punto()).not.toHaveClass('mapa-marcador-elegido')
   })
 })
