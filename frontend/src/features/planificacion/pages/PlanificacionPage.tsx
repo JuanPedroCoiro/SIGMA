@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { hoyEnMontevideo } from '../../../shared/lib/fechas'
 import { DialogoAsignacion } from '../../ot/components/DialogoAsignacion'
@@ -47,6 +47,13 @@ export function PlanificacionPage() {
 
   const datos = planificacion.data
   const atrasadas = datos?.cuadrillas.filter((c) => c.atrasadas.length > 0) ?? []
+
+  // En el celular la tira de días se desplaza: se lleva a la vista el marcado (#212).
+  const botonVisible = useRef<HTMLButtonElement>(null)
+  const hayDatos = datos !== undefined
+  useEffect(() => {
+    botonVisible.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+  }, [diaVisible, hayDatos])
 
   return (
     <section className="planificacion">
@@ -101,6 +108,7 @@ export function PlanificacionPage() {
               {dias.map((dia) => (
                 <button
                   key={dia}
+                  ref={dia === diaVisible ? botonVisible : undefined}
                   type="button"
                   className="boton boton-secundario"
                   aria-pressed={dia === diaVisible}

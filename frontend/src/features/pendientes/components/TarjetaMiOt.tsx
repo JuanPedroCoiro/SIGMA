@@ -28,6 +28,7 @@ export function TarjetaMiOt({ orden }: Props) {
           <Link to={`/mis-ots/${orden.id}`}>{orden.numero}</Link>
         </h2>
         <span className="estado estado-ot">{ETIQUETA_ESTADO_OT[orden.estado]}</span>
+        {orden.tipo === 'PREVENTIVA' && <span className="estado estado-ot">Preventiva</span>}
         {orden.prioridad && (
           <span className={`prioridad prioridad-${orden.prioridad.toLowerCase()}`}>
             Prioridad {ETIQUETA_PRIORIDAD[orden.prioridad].toLowerCase()}
@@ -36,6 +37,7 @@ export function TarjetaMiOt({ orden }: Props) {
       </div>
 
       {orden.categoria && <p className="tarjeta-mi-ot-categoria">{orden.categoria}</p>}
+      {orden.descripcion && <p className="tarjeta-mi-ot-categoria">{orden.descripcion}</p>}
 
       <p className="tarjeta-mi-ot-instalacion">
         <strong>

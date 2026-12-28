@@ -87,6 +87,8 @@ export type OrdenDeMiCuadrilla = {
   categoria: string | null
   /** null en las preventivas. */
   numeroIncidente: string | null
+  /** El trabajo a hacer en las preventivas; null en las correctivas. */
+  descripcion: string | null
   /** «2026-11-12»; null si no tiene. */
   fechaEjecucion: string | null
   /** null = «SLA sin definir» (o preventiva). */

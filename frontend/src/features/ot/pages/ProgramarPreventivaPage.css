@@ -1,8 +1,14 @@
 .programar-preventiva,
 .programar-preventiva-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   max-width: 40rem;
+}
+
+/* Un fieldset no se achica por debajo de su contenido si no se le dice (#212). */
+.programar-preventiva-form fieldset {
+  min-width: 0;
 }
 
 .programar-preventiva-form textarea {

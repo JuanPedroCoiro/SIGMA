@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { base, type OrdenSimulada } from '../../mocks/datos'
 import { hoyEnMontevideo } from '../../shared/lib/fechas'
 import { renderizarRuta } from '../../test/renderizarRuta'
@@ -139,6 +139,24 @@ describe('planificación semanal (HU-06, CU-6, #137)', () => {
     expect(atrasadas).toHaveTextContent('Cuadrilla Norte')
     expect(atrasadas).toHaveClass('planificacion-atrasadas')
     expect(within(atrasadas).getByRole('button', { name: 'Mover a… OT-0001' })).toBeVisible()
+  })
+
+  it('celular_llevaElDiaMarcadoALaVista', async () => {
+    // jsdom no tiene scrollIntoView: se simula y se anota sobre qué elemento se llamó.
+    const desplazar = vi.fn()
+    Element.prototype.scrollIntoView = desplazar
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+    renderizarRuta('/planificacion')
+    await filaDe('Cuadrilla Norte')
+
+    const selector = within(screen.getByRole('group', { name: 'Día a mostrar' }))
+    expect(desplazar.mock.contexts.at(-1)).toBe(selector.getByRole('button', { pressed: true }))
+
+    const domingo = selector.getAllByRole('button')[6]
+    fireEvent.click(domingo)
+    expect(desplazar.mock.contexts.at(-1)).toBe(domingo)
   })
 
   it('operador_noVeLaOpcionNiLaGrilla', async () => {

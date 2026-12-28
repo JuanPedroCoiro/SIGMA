@@ -33,7 +33,9 @@ public record OrdenDeMiCuadrilla(
     Instant iniciadaEn,
     Instalacion instalacion,
     Pausa pausa,
-    Observacion observacion) {
+    Observacion observacion,
+    /** El trabajo a hacer en las preventivas (HU-06); null en las correctivas. */
+    String descripcion) {
 
   static OrdenDeMiCuadrilla de(FilaOrdenDeMiCuadrilla fila, Instant ahora) {
     return new OrdenDeMiCuadrilla(
@@ -63,7 +65,8 @@ public record OrdenDeMiCuadrilla(
             : new Pausa(fila.motivoPausa(), fila.detallePausa(), fila.inicioPausa()),
         fila.motivoObservacion() == null
             ? null
-            : new Observacion(fila.motivoObservacion(), fila.observadaEn()));
+            : new Observacion(fila.motivoObservacion(), fila.observadaEn()),
+        fila.descripcion());
   }
 
   public record Instalacion(
