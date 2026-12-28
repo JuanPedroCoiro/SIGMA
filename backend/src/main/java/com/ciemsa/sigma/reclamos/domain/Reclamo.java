@@ -80,7 +80,11 @@ public class Reclamo extends BaseEntity {
   @Column(length = 2000)
   private String descripcion;
 
-  /** Propuesta de la IA (RF-32, #185): se muestra como sugerencia, nunca se aplica sola. */
+  /**
+   * Propuesta de la IA (RF-32, #185): se muestra como sugerencia, nunca se aplica sola. La guarda
+   * {@code ReclamoRepository.guardarPropuesta} sin subir la versión, y por eso esta entidad no
+   * lleva {@code @DynamicUpdate}: la decisión tiene que escribir también estas columnas.
+   */
   @Column(name = "id_categoria_falla_propuesta")
   private Long idCategoriaFallaPropuesta;
 

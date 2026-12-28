@@ -90,7 +90,11 @@ class ConversacionTest extends PruebaConversacion {
             "Listo, tu reclamo es el "
                 + numero
                 + ". Lo va a revisar un operador. ¡Gracias por avisar!");
-    assertThat(reclamo).containsEntry("estado", "POR_REVISAR");
+    // Sin modelo no hay propuesta de la IA (#185)
+    assertThat(reclamo)
+        .containsEntry("estado", "POR_REVISAR")
+        .containsEntry("id_categoria_falla_propuesta", null)
+        .containsEntry("id_instalacion_propuesta", null);
     MockMvcBuilders.webAppContextSetup(context)
         .apply(springSecurity())
         .build()

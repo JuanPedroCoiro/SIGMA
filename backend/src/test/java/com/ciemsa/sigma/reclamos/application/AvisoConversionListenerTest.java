@@ -27,11 +27,11 @@ class AvisoConversionListenerTest {
   void canalHabilitado_leAvisaALaPersona() {
     doAnswer(
             llamada -> {
-              llamada.<Runnable>getArgument(1).run();
+              llamada.<Runnable>getArgument(2).run();
               return null;
             })
         .when(procesador)
-        .encolarEnvio(any(), any());
+        .encolarTarea(any(), any(), any());
 
     listener.avisar(aviso(CanalReclamo.SIMULADO));
 

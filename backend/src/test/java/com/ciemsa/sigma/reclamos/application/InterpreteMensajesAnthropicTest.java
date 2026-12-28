@@ -11,17 +11,12 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.ciemsa.sigma.reclamos.domain.DatoReclamo;
-import com.ciemsa.sigma.reclamos.domain.ModeloIA;
 import com.ciemsa.sigma.reclamos.infrastructure.ia.ModeloIAAnthropic;
-import com.ciemsa.sigma.reclamos.infrastructure.ia.PropiedadesIa;
-import com.ciemsa.sigma.reclamos.infrastructure.ia.PropiedadesIa.Proveedor;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
@@ -49,23 +44,13 @@ class InterpreteMensajesAnthropicTest {
   void setUp() {
     RestClient.Builder builder = RestClient.builder().baseUrl("https://api.anthropic.com");
     servidor = MockRestServiceServer.bindTo(builder).build();
-    StaticListableBeanFactory beans = new StaticListableBeanFactory();
-    beans.addBean("modelo", new ModeloIAAnthropic(builder, json, CLAVE, "claude-haiku-5-5"));
-    PropiedadesIa propiedades =
-        new PropiedadesIa(
-            Proveedor.ANTHROPIC,
-            Duration.ofSeconds(8),
-            BigDecimal.TEN,
-            BigDecimal.ONE,
-            BigDecimal.ONE,
-            CLAVE,
-            "claude-haiku-5-5");
     interprete =
         new InterpreteMensajes(
-            beans.getBeanProvider(ModeloIA.class),
-            new LectorRespuestaModelo(json),
-            gasto,
-            propiedades);
+            ClienteModeloTest.cliente(
+                new ModeloIAAnthropic(builder, json, CLAVE, "claude-haiku-5-5"),
+                gasto,
+                Duration.ofSeconds(8)),
+            new LectorRespuestaModelo(json));
     when(gasto.quedaMargen()).thenReturn(true);
   }
 

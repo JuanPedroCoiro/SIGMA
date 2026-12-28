@@ -1,5 +1,6 @@
 package com.ciemsa.sigma.activos;
 
+import com.ciemsa.sigma.activos.dto.InstalacionCandidata;
 import com.ciemsa.sigma.activos.dto.InstalacionCercana;
 import com.ciemsa.sigma.activos.dto.InstalacionFicha;
 import com.ciemsa.sigma.activos.dto.InstalacionResponse;
@@ -124,6 +125,26 @@ public class InstalacionService {
                     i.getId(), i.getCodigo(), i.getNombre(), i.metrosHasta(latitud, longitud)))
         .filter(cercana -> cercana.metros() <= distanciaMaximaMetros)
         .sorted(Comparator.comparingLong(InstalacionCercana::metros))
+        .limit(maximo)
+        .toList();
+  }
+
+  /** Todas las activas, para que la IA proponga una por la dirección del reclamo (#185). */
+  @Transactional(readOnly = true)
+  public List<InstalacionCandidata> candidatasActivas() {
+    return instalacionRepository.findByActivaTrueOrderByCodigoAsc().stream()
+        .map(i -> InstalacionCandidata.de(i, null))
+        .toList();
+  }
+
+  /** Como {@link #activasCercanas}, con los datos que necesita la IA para proponer (#185). */
+  @Transactional(readOnly = true)
+  public List<InstalacionCandidata> candidatasCercanas(
+      BigDecimal latitud, BigDecimal longitud, int distanciaMaximaMetros, int maximo) {
+    return instalacionRepository.findByActivaTrueOrderByCodigoAsc().stream()
+        .map(i -> InstalacionCandidata.de(i, i.metrosHasta(latitud, longitud)))
+        .filter(candidata -> candidata.metros() <= distanciaMaximaMetros)
+        .sorted(Comparator.comparingLong(InstalacionCandidata::metros))
         .limit(maximo)
         .toList();
   }

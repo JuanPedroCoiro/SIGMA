@@ -29,7 +29,7 @@ public class IaConfig {
         propiedades.modelo());
   }
 
-  /** El tiempo total lo corta {@code InterpreteMensajes}: el de lectura no deja un pedido vivo. */
+  /** El tiempo total lo corta {@code ClienteModelo}: el de lectura no deja un pedido vivo. */
   static RestClient.Builder builder(URI api, Duration timeoutLectura) {
     HttpClient http =
         HttpClient.newBuilder()

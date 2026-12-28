@@ -113,7 +113,7 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | Usuario actual (`UsuarioActual`) | Sí | Aísla Spring Security: los servicios piden el usuario y su rol sin depender del framework |
 | Lector de planillas (`LectorPlanilla`) | Sí | La importación de instalaciones (RF-29) acepta XLSX y CSV con la misma salida |
 | Canal de mensajería (`CanalMensajeria`) | Sí | Telegram y el simulado hoy, WhatsApp después (RNF-12): la conversación no sabe por dónde llegó el mensaje. El adaptador se elige por `CanalReclamo` |
-| Modelo de IA (`ModeloIA`) | Sí | Anthropic y simulado: la conversación no sabe cuál es ni si hay uno. Se elige por propiedad (`sigma.ia.proveedor`) |
+| Modelo de IA (`ModeloIA`) | Sí | Anthropic y simulado: la conversación y la propuesta no saben cuál es ni si hay uno. Se elige por propiedad (`sigma.ia.proveedor`) |
 | Fecha y hora actual | Ya existe | Se inyecta `java.time.Clock` para probar vencimientos con fechas fijas |
 | Cálculo del vencimiento | No | Lo resuelve `ReglaSLA` con datos de la base (RNF-9): un organismo nuevo es una fila, no código |
 | Notificaciones | No | El anteproyecto no tiene notificaciones: la OT aparece en «Mis OTs» y las alertas se ven en pantalla |
@@ -654,7 +654,7 @@ HILO canal-1 · ConversacionService.recibir
 | Concurrencia | Cada transacción se repite una vez ante un choque, sin volver a bajar la foto ni a llamar al modelo | `ConversacionService` |
 | Envío | Un reintento si no hubo respuesta o con 5xx, ninguno con 4xx. Si falla, WARN con el id del reclamo: el reclamo ya está guardado, y `/start` repite la pregunta | `EnvioRespuestas` |
 | Modelo | Se llama solo con un texto o una leyenda, mientras falta el lugar. Devuelve tres textos (`instalacion`, `direccion`, `quePaso`), que se buscan en la base o solo completan lo que falta. De «qué pasó» se guardan las palabras de la persona, no las del modelo | `ModeloIA`, `TurnoConversacion` |
-| Falla del modelo | Sin respuesta en 8 s en total, con error (el log dice el status) o con un JSON que no cumple: WARN y se sigue con las preguntas fijas. Sin reintentos, porque hay un solo hilo | `InterpreteMensajes`, `LectorRespuestaModelo` |
+| Falla del modelo | Sin respuesta en 8 s en total, con error (el log dice el status) o con un JSON que no cumple: WARN y se sigue con las preguntas fijas. Sin reintentos, porque hay un solo hilo. Cada llamada deja en el log la operación, si respondió, los milisegundos y los tokens, también si falla o se corta | `ClienteModelo`, `LectorRespuestaModelo` |
 | Datos personales | Antes de llamar se tapan correos, teléfonos y cédulas, sin tocar los códigos de instalación. Nunca se mandan el chat, el nombre ni el teléfono. **Límite:** un nombre escrito en medio del texto no se reconoce; por eso la bienvenida pide no ponerlo | `EnmascaradorDatosPersonales` |
 | Gasto | Tope mensual (5 USD por defecto, mes de Montevideo) que se controla antes de cada llamada: se puede pasar, como mucho, por una. Al llegar, un solo WARN en el mes y preguntas fijas. Una llamada que falla suma con 0 tokens | `GastoModeloService`, `uso_modelo_ia` |
 | Proveedor real | Messages API de Anthropic con `RestClient`, sin SDK, y `claude-haiku-5-5`. Respuesta con un esquema JSON, razonamiento apagado y 512 tokens de salida como máximo. Las instrucciones van en `system`; el mensaje de la persona, aparte y como un campo de un JSON, porque es un dato. Una respuesta cortada o rechazada se descarta, pero sus tokens suman | `ModeloIAAnthropic`, `InstruccionesModelo` |
@@ -667,6 +667,38 @@ Reglas para lo que venga:
 - Antes de prender un proveedor real con personas, revisar la transferencia de datos al exterior (Ley 18.331, R16). La bienvenida ya avisa que un servicio externo procesa el texto, con cualquier proveedor.
 - **Antes de sumar WhatsApp, resolver cuándo sale ese aviso.** El primer mensaje va al modelo antes de que salga la bienvenida. En Telegram casi no pasa, porque el primer contacto es `/start`, que no va al modelo y ya la muestra; en WhatsApp la persona escribe directamente.
 - Los textos que ve la persona van todos en `TextosConversacion`.
+
+## Propuesta de la IA (#185)
+
+Cuando la persona confirma, el modelo propone la categoría de falla y la instalación (RF-32), y el Operador las ve como sugerencia en la bandeja, en el detalle y al convertir. **Nunca se aplican solas** (CU-23, R16). Si no hay modelo, falla o no queda presupuesto, el reclamo queda «Sin propuesta» y todo sigue igual.
+
+```text
+HILO canal-1 · el mensaje «Sí, enviar»
+  TX 2 de la conversación   POR_REVISAR + ReclamoRecibido → COMMIT
+                            PropuestaReclamoListener encola la tarea de abajo
+  sin transacción           sale «REC-nnnn»
+
+HILO canal-1 · la propuesta, detrás de lo que ya estaba en la cola
+  lecturas cortas           reclamo (¿sigue POR_REVISAR?) · categorías activas · candidatas
+  sin transacción           tapa datos → ClienteModelo (tope, 8 s, gasto) → valida
+  ┌ TX · ReclamoRepository.guardarPropuesta
+  └ COMMIT
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Cuándo | Después del commit y en el hilo de los canales: la persona recibe su número sin esperar al modelo. Con la cola llena, WARN y queda sin propuesta. Si la app se cae antes, no se reintenta | `PropuestaReclamoListener` |
+| Qué se manda | Descripción y dirección con los datos personales tapados, los nombres de las categorías y las candidatas (código, nombre, ruta, dirección y metros). Nunca el chat, los ids de la base ni las coordenadas de la persona | `ConsultaPropuesta` |
+| Candidatas | Con dirección y ubicación, las 10 más cercanas a menos de 2 km. Solo con dirección, todas las activas si son 100 o menos. La dirección de la instalación va porque a veces el kilómetro está solo ahí | `PropuestaReclamoService`, `InstalacionCandidata` |
+| Sin candidatas | Se pide solo la categoría: si la persona ya indicó la instalación, y si mandó solo la ubicación, porque entonces tocó «Ninguna de estas» o no había ninguna cerca | `PropuestaReclamoService` |
+| Respuesta | El nombre de la categoría y el código de la instalación, o null ante la duda. Se aceptan solo si estaban en lo que se mandó, y el id sale de esa lista. Un valor ajeno se descarta sin perder el otro; un JSON que no cumple, entero | `LectorRespuestaModelo`, `PropuestaReclamoService` |
+| Esquema | Fijo, sin la lista de valores: el proveedor compila cada esquema nuevo antes de responder (lo guarda 24 horas desde el último uso), y uno por reclamo pagaría esa demora dentro de los 8 s. La duración en el log sirve para medirla | `InstruccionesModelo` |
+| Concurrencia | Un solo UPDATE con `estado = 'POR_REVISAR'`: si el Operador ya decidió, no cambia nada | `ReclamoRepository.guardarPropuesta` |
+| Bitácora | Guardarla no se audita: va junto con la decisión, en `ReclamoConvertido` y `ReclamoDescartado` | `PropuestaIa` |
+
+**La propuesta no sube `version`: es una excepción a propósito.** El Operador puede tener el reclamo leído mientras el modelo responde, y una sugerencia no puede darle un 409. Si guarda su decisión después, Hibernate escribe todas las columnas y la propuesta queda como él la leyó, igual que en la bitácora. Por eso `Reclamo` no puede llevar `@DynamicUpdate`. Dos Operadores a la vez siguen protegidos por `version`.
+
+**Límite:** si el texto de la persona da órdenes y el modelo le hiciera caso con un valor de la lista, el backend no puede distinguirlo. El daño máximo es una sugerencia equivocada.
 
 ## Frontend React
 
@@ -810,6 +842,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | `TipoImagen` en `shared/archivos`: la usan `ot` y `reclamos` | Esta guía (19/12, #182) |
 | Canales de mensajería detrás de `CanalMensajeria`, procesados aparte en un solo hilo, con los repetidos controlados en la base | Esta guía, «Canales de mensajería (#183)» (21/12) |
 | El backend decide los pasos de la conversación y el modelo de IA solo interpreta, detrás de `ModeloIA`, con tope de gasto y datos personales tapados | Esta guía, «Conversación guiada (#184)» (22/12) |
+| La propuesta de la IA se guarda con un UPDATE condicional que no sube `version`, para no darle un 409 al Operador | Esta guía, «Propuesta de la IA (#185)» (27/12) |
 | Webhook de Telegram sin sesión ni CSRF, autenticado con el header secreto | Esta guía, «Seguridad (HU-01)» y «Canales de mensajería (#183)» (21/12) |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.
