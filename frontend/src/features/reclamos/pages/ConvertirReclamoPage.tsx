@@ -5,6 +5,7 @@ import { RegistroIncidente } from '../../ot/pages/RegistrarIncidentePage'
 import '../../ot/pages/RegistrarIncidentePage.css'
 import { useConvertirReclamo, useReclamo } from '../hooks/useReclamos'
 import type { ReclamoDetalle } from '../types'
+import { puntoDeLaPersona } from '../ubicacion'
 import './ReclamoDetallePage.css'
 
 /**
@@ -16,7 +17,8 @@ export function ConvertirReclamoPage() {
   const reclamo = useReclamo(id)
 
   if (reclamo.isPending) return <p>Cargando...</p>
-  if (reclamo.isError) {
+  // Si falla una recarga en segundo plano quedan los datos anteriores: no se desmonta el asistente.
+  if (!reclamo.data) {
     return (
       <p className="alerta alerta-error" role="alert">
         No se pudo cargar el reclamo. <Link to="/reclamos">Volver a los reclamos</Link>
@@ -45,6 +47,7 @@ function Contenido({ reclamo }: { reclamo: ReclamoDetalle }) {
   }
 
   const { instalacion, direccion, propuesta } = reclamo
+  const ubicacion = puntoDeLaPersona(reclamo)
 
   return (
     <section className="registrar-incidente">
@@ -53,7 +56,7 @@ function Contenido({ reclamo }: { reclamo: ReclamoDetalle }) {
       {location.state === null && (
         <dl className="reclamo-datos reclamo-propuesta">
           <dt>Dirección</dt>
-          <dd>{direccion ?? 'Sin datos'}</dd>
+          <dd>{direccion ?? (ubicacion ? 'Mandó su ubicación: está en el mapa.' : 'Sin datos')}</dd>
           <dt>Categoría propuesta por la IA</dt>
           <dd>{propuesta.categoria?.nombre ?? 'Sin propuesta'}</dd>
           <dt>Instalación propuesta por la IA</dt>
@@ -69,6 +72,7 @@ function Contenido({ reclamo }: { reclamo: ReclamoDetalle }) {
           // El asistente no usa la ruta o zona, que el reclamo no trae.
           instalacion: instalacion && { ...instalacion, rutaZona: '' },
           cantidadFotos: reclamo.idsFotos.length,
+          ubicacion,
           registrar: convertir.mutateAsync,
         }}
       />

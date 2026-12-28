@@ -30,6 +30,7 @@ import {
 } from '../hooks/useIncidentes'
 import type { IncidenteResponse } from '../types'
 import { mensajeErrorVideo, type VideoElegido } from '../video'
+import type { UbicacionMapa } from '../../activos/components/MapaInstalaciones'
 import './RegistrarIncidentePage.css'
 
 const RUTA = '/incidentes/nuevo'
@@ -85,6 +86,8 @@ export type Conversion = {
   instalacion: Instalacion | null
   /** Las del reclamo: el backend las pasa al incidente. */
   cantidadFotos: number
+  /** El punto que mandó la persona, para verlo en el mapa. */
+  ubicacion: UbicacionMapa | null
   registrar: (datos: ValoresIncidente) => Promise<IncidenteResponse>
 }
 
@@ -503,7 +506,13 @@ function AsistenteIncidente({
           </p>
         )}
 
-        {paso === 1 && <PasoDonde instalacion={instalacion} onInstalacion={setInstalacion} />}
+        {paso === 1 && (
+          <PasoDonde
+            instalacion={instalacion}
+            onInstalacion={setInstalacion}
+            puntoPersona={conversion?.ubicacion}
+          />
+        )}
         {paso === 2 && (
           <PasoQuePaso
             catalogo={catalogo}

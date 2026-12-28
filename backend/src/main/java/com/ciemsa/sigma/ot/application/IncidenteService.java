@@ -7,6 +7,7 @@ import com.ciemsa.sigma.ot.domain.Incidente;
 import com.ciemsa.sigma.ot.domain.IncidenteCerradoSinOt;
 import com.ciemsa.sigma.ot.domain.IncidenteRegistrado;
 import com.ciemsa.sigma.ot.domain.OrdenTrabajo;
+import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
 import com.ciemsa.sigma.ot.domain.ReglaSLA;
 import com.ciemsa.sigma.ot.infrastructure.CategoriaFallaRepository;
@@ -41,7 +42,20 @@ public class IncidenteService {
   private final Clock clock;
   private final ApplicationEventPublisher eventos;
 
+  /** Registro manual (CU-1). El origen Mensajería solo sale de convertir un reclamo. */
   public IncidenteConOt registrar(RegistrarIncidenteCommand cmd) {
+    if (cmd.origen() == OrigenIncidente.MENSAJERIA) {
+      throw new ReglaNegocioException("El origen Mensajería solo sale de convertir un reclamo.");
+    }
+    return crear(cmd);
+  }
+
+  /** El incidente que sale de convertir un reclamo (HU-23, CU-23 paso 11). */
+  public IncidenteConOt registrarDesdeReclamo(RegistrarIncidenteCommand cmd) {
+    return crear(cmd);
+  }
+
+  private IncidenteConOt crear(RegistrarIncidenteCommand cmd) {
     InstalacionResumen instalacion = instalacionActiva(cmd.idInstalacion());
     CategoriaFalla categoria = categoriaActiva(cmd.idCategoriaFalla());
     categoria.validarDescripcion(cmd.descripcion());
