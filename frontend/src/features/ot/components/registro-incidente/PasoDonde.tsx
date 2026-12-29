@@ -1,6 +1,9 @@
 import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import { BuscadorInstalacion } from '../../../activos/components/BuscadorInstalacion'
-import { MapaInstalaciones } from '../../../activos/components/MapaInstalaciones'
+import {
+  MapaInstalaciones,
+  type UbicacionMapa,
+} from '../../../activos/components/MapaInstalaciones'
 import { useInstalacionesMapa } from '../../../activos/hooks/useInstalaciones'
 import type { Instalacion } from '../../../activos/types'
 import type { CamposIncidente } from '../../esquemas'
@@ -11,6 +14,8 @@ import { propsError } from './pasos'
 type Props = {
   /** La instalación elegida: la guarda la página para el resumen y para volver a este paso. */
   instalacion: Instalacion | null
+  /** Al convertir un reclamo, el punto que mandó la persona. */
+  puntoPersona?: UbicacionMapa | null
   onInstalacion: (instalacion: Instalacion | null) => void
 }
 
@@ -20,7 +25,7 @@ function conCoordenadas(instalaciones: Instalacion[]) {
 }
 
 /** Paso 1: la instalación y el origen del incidente, con el mapa al costado (#70). */
-export function PasoDonde({ instalacion, onInstalacion }: Props) {
+export function PasoDonde({ instalacion, onInstalacion, puntoPersona = null }: Props) {
   const {
     control,
     register,
@@ -32,8 +37,13 @@ export function PasoDonde({ instalacion, onInstalacion }: Props) {
   // Al convertir un reclamo el origen ya está dado: no se elige.
   const porMensajeria = useWatch({ control, name: 'origen' }) === 'MENSAJERIA'
 
-  /** Lo mismo que elegirla en el buscador. */
-  function elegirEnElMapa(elegidaEnElMapa: Instalacion) {
+  const ubicables = conCoordenadas(mapa.data ?? [])
+  const puntos: UbicacionMapa[] = puntoPersona ? [...ubicables, puntoPersona] : ubicables
+
+  /** Lo mismo que elegirla en el buscador. El punto de la persona no es una instalación. */
+  function elegirEnElMapa({ id }: UbicacionMapa) {
+    const elegidaEnElMapa = ubicables.find((i) => i.id === id)
+    if (!elegidaEnElMapa) return
     onInstalacion(elegidaEnElMapa)
     setValue('idInstalacion', elegidaEnElMapa.id, { shouldValidate: true })
   }
@@ -80,9 +90,9 @@ export function PasoDonde({ instalacion, onInstalacion }: Props) {
         )}
       </div>
       <div className="registrar-incidente-mapa">
-        <MapaInstalaciones
-          instalaciones={conCoordenadas(mapa.data ?? [])}
-          elegida={elegida}
+        <MapaInstalaciones<UbicacionMapa>
+          instalaciones={puntos}
+          elegida={elegida ?? puntoPersona}
           onElegir={elegirEnElMapa}
         />
         {mapa.isError && (

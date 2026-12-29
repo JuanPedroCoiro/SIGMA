@@ -43,7 +43,7 @@ public class DecisionReclamoService {
   public IncidenteConOt convertir(Long idReclamo, RegistrarIncidenteCommand comando) {
     Reclamo reclamo = buscar(idReclamo);
     reclamo.exigirConvertible();
-    IncidenteConOt resultado = incidentes.registrar(comando);
+    IncidenteConOt resultado = incidentes.registrarDesdeReclamo(comando);
     Incidente incidente = resultado.incidente();
     pasarFotos(idReclamo, incidente.getId());
     Instant ahora = Instant.now(clock);
