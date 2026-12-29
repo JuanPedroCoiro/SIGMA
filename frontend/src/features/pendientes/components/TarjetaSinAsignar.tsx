@@ -68,6 +68,7 @@ export function TarjetaSinAsignar({ orden, onTomada, onError }: Props) {
     >
       <div className="tarjeta-mi-ot-encabezado">
         <h3 id={titulo}>{orden.numero}</h3>
+        {orden.tipo === 'PREVENTIVA' && <span className="estado estado-ot">Preventiva</span>}
         {orden.prioridad && (
           <span className={`prioridad prioridad-${orden.prioridad.toLowerCase()}`}>
             Prioridad {ETIQUETA_PRIORIDAD[orden.prioridad].toLowerCase()}
@@ -76,6 +77,7 @@ export function TarjetaSinAsignar({ orden, onTomada, onError }: Props) {
       </div>
 
       {orden.categoria && <p className="tarjeta-mi-ot-categoria">{orden.categoria}</p>}
+      {orden.descripcion && <p className="tarjeta-mi-ot-categoria">{orden.descripcion}</p>}
 
       <p className="tarjeta-mi-ot-instalacion">
         <strong>

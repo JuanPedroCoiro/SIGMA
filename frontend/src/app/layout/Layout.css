@@ -95,7 +95,7 @@
 /* Celular: el menú pasa a ser un panel que se abre con el botón del encabezado. */
 @media (max-width: 767px) {
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'encabezado'
       'contenido';
