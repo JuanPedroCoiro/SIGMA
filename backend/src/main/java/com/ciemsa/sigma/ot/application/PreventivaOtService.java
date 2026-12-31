@@ -46,7 +46,9 @@ public class PreventivaOtService {
     }
     Set<Long> ids = new LinkedHashSet<>(cmd.idsInstalacion()); // sin repetidas, en el orden pedido
     verificarInstalaciones(ids);
-
+    if (cmd.conAsignacion()) {
+      asignacionOtService.verificarDestino(cmd.idCuadrilla(), cmd.fechaEjecucion());
+    }
     List<OrdenTrabajo> ordenes =
         ids.stream()
             .map(id -> OrdenTrabajo.preventiva(id, cmd.descripcion(), cmd.fechaPrevista(), ahora))
@@ -56,7 +58,7 @@ public class PreventivaOtService {
     ordenes.forEach(ot -> ot.extraerEventos(idUsuario).forEach(eventos::publishEvent));
 
     if (cmd.conAsignacion()) {
-      // Mismas validaciones que CU-2: cuadrilla activa y fecha no anterior a hoy (2a)
+      // CU-2: cuadrilla y fecha ya se validaron arriba, antes de guardar
       return asignacionOtService.asignar(
           ordenes.stream().map(OrdenTrabajo::getId).toList(),
           cmd.idCuadrilla(),

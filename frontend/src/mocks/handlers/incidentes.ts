@@ -109,58 +109,62 @@ function buscarEnEspera(id: string | readonly string[] | undefined) {
   return { incidente }
 }
 
+/** CU-1, para el registro y para la conversión de un reclamo (HU-23). */
+export function registrarSimulado(datos: Partial<DatosIncidente>) {
+  const errores = validar(datos)
+  if (errores.length > 0) {
+    return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
+      errores,
+    })
+  }
+  // 3a: la instalación tiene que existir (las simuladas están todas activas).
+  if (!base.instalaciones.some((i) => i.id === datos.idInstalacion)) {
+    return reglaNegocio(`La instalación ${datos.idInstalacion} no existe o está inactiva.`)
+  }
+  const categoria = base.categorias.find((c) => c.id === datos.idCategoriaFalla && c.activa)
+  if (!categoria) {
+    return reglaNegocio(
+      `La categoría de falla ${datos.idCategoriaFalla} no existe o está inactiva.`,
+    )
+  }
+  const descripcion = datos.descripcion!.trim()
+  // 4a: con «Otra», la descripción tiene que detallar la falla.
+  if (esCategoriaOtra(categoria) && descripcion.length < MINIMO_DETALLE_OTRA) {
+    return reglaNegocio(
+      `Con la categoría «Otra», detallá la falla en la descripción (al menos ${MINIMO_DETALLE_OTRA} caracteres).`,
+    )
+  }
+  // 4b: con tercero queda en espera sin OT (RegistrarIncidenteCommand.esFallaDeTercero).
+  const esTercero = Boolean(datos.tercero?.trim())
+
+  const id = Math.max(0, ...base.incidentes.map((i) => i.id)) + 1
+  const incidente: IncidenteSimulado = {
+    id,
+    numero: `INC-${String(id).padStart(4, '0')}`,
+    estado: esTercero ? 'EN_ESPERA_TERCERO' : 'ABIERTO',
+    origen: datos.origen!,
+    idCategoriaFalla: categoria.id,
+    prioridad: datos.prioridad ?? categoria.prioridadSugerida,
+    idInstalacion: datos.idInstalacion!,
+    descripcion,
+    tercero: esTercero ? datos.tercero!.trim() : null,
+    causa: esTercero ? datos.causa?.trim() || null : null,
+    creadoEn: new Date().toISOString(),
+  }
+  base.incidentes.push(incidente)
+  const orden = esTercero ? null : crearOrden(incidente)
+  guardarBase()
+  return HttpResponse.json(respuesta(incidente, orden), {
+    status: 201,
+    headers: { Location: `/api/v1/incidentes/${id}` },
+  })
+}
+
 export const handlersIncidentes = [
   http.post('/api/v1/incidentes', async ({ request }) => {
     const rechazo = rechazoJefaturaUOperador()
     if (rechazo) return rechazo
-    const datos = (await request.json()) as Partial<DatosIncidente>
-    const errores = validar(datos)
-    if (errores.length > 0) {
-      return problema(400, TIPOS_PROBLEMA.validacion, 'Datos inválidos', 'Revisá los campos.', {
-        errores,
-      })
-    }
-    // 3a: la instalación tiene que existir (las simuladas están todas activas).
-    if (!base.instalaciones.some((i) => i.id === datos.idInstalacion)) {
-      return reglaNegocio(`La instalación ${datos.idInstalacion} no existe o está inactiva.`)
-    }
-    const categoria = base.categorias.find((c) => c.id === datos.idCategoriaFalla && c.activa)
-    if (!categoria) {
-      return reglaNegocio(
-        `La categoría de falla ${datos.idCategoriaFalla} no existe o está inactiva.`,
-      )
-    }
-    const descripcion = datos.descripcion!.trim()
-    // 4a: con «Otra», la descripción tiene que detallar la falla.
-    if (esCategoriaOtra(categoria) && descripcion.length < MINIMO_DETALLE_OTRA) {
-      return reglaNegocio(
-        `Con la categoría «Otra», detallá la falla en la descripción (al menos ${MINIMO_DETALLE_OTRA} caracteres).`,
-      )
-    }
-    // 4b: con tercero queda en espera sin OT (RegistrarIncidenteCommand.esFallaDeTercero).
-    const esTercero = Boolean(datos.tercero?.trim())
-
-    const id = Math.max(0, ...base.incidentes.map((i) => i.id)) + 1
-    const incidente: IncidenteSimulado = {
-      id,
-      numero: `INC-${String(id).padStart(4, '0')}`,
-      estado: esTercero ? 'EN_ESPERA_TERCERO' : 'ABIERTO',
-      origen: datos.origen!,
-      idCategoriaFalla: categoria.id,
-      prioridad: datos.prioridad ?? categoria.prioridadSugerida,
-      idInstalacion: datos.idInstalacion!,
-      descripcion,
-      tercero: esTercero ? datos.tercero!.trim() : null,
-      causa: esTercero ? datos.causa?.trim() || null : null,
-      creadoEn: new Date().toISOString(),
-    }
-    base.incidentes.push(incidente)
-    const orden = esTercero ? null : crearOrden(incidente)
-    guardarBase()
-    return HttpResponse.json(respuesta(incidente, orden), {
-      status: 201,
-      headers: { Location: `/api/v1/incidentes/${id}` },
-    })
+    return registrarSimulado((await request.json()) as Partial<DatosIncidente>)
   }),
 
   http.post('/api/v1/incidentes/:id/cerrar-sin-ot', ({ params }) => {

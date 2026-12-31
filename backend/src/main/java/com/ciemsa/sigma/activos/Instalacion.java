@@ -29,6 +29,9 @@ public class Instalacion extends BaseEntity {
   private static final double LONGITUD_MIN = -58.6;
   private static final double LONGITUD_MAX = -53.0;
 
+  /** Radio medio, para la distancia en línea recta. */
+  private static final double RADIO_TIERRA_METROS = 6_371_000;
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   @Column(name = "id_instalacion")
@@ -78,6 +81,18 @@ public class Instalacion extends BaseEntity {
     instalacion.idOrganismo = idOrganismo;
     instalacion.activa = true;
     return instalacion;
+  }
+
+  /** Distancia en línea recta (haversine), en metros. */
+  long metrosHasta(BigDecimal latitud, BigDecimal longitud) {
+    double lat1 = Math.toRadians(this.latitud.doubleValue());
+    double lat2 = Math.toRadians(latitud.doubleValue());
+    double difLat = lat2 - lat1;
+    double difLon = Math.toRadians(longitud.doubleValue() - this.longitud.doubleValue());
+    double a =
+        Math.pow(Math.sin(difLat / 2), 2)
+            + Math.cos(lat1) * Math.cos(lat2) * Math.pow(Math.sin(difLon / 2), 2);
+    return Math.round(2 * RADIO_TIERRA_METROS * Math.asin(Math.sqrt(a)));
   }
 
   public static boolean dentroDeUruguay(BigDecimal latitud, BigDecimal longitud) {

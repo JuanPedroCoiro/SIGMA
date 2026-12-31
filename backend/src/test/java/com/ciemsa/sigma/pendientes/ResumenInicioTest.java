@@ -24,6 +24,9 @@ import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
 import com.ciemsa.sigma.ot.infrastructure.ReglaSlaRepository;
+import com.ciemsa.sigma.reclamos.domain.CanalReclamo;
+import com.ciemsa.sigma.reclamos.domain.Reclamo;
+import com.ciemsa.sigma.reclamos.infrastructure.ReclamoRepository;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import java.math.BigDecimal;
@@ -42,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -67,6 +71,7 @@ class ResumenInicioTest {
   @Autowired private ReglaSlaRepository reglaSlaRepository;
   @Autowired private IncidenteRepository incidenteRepository;
   @Autowired private OrdenTrabajoRepository ordenTrabajoRepository;
+  @Autowired private ReclamoRepository reclamoRepository;
 
   private MockMvc mvc;
   private final List<Long> usuarios = new ArrayList<>();
@@ -135,10 +140,18 @@ class ResumenInicioTest {
     Incidente enEspera = registrarIncidente(Prioridad.MEDIA);
     enEspera.ponerEnEsperaDeTercero("UTE", "Corte de energía");
     incidenteRepository.save(enEspera);
+    // Un reclamo por revisar y uno todavía en conversación (no cuenta).
+    Reclamo porRevisar = Reclamo.iniciar(CanalReclamo.SIMULADO, "inicio-1", ahora);
+    ReflectionTestUtils.setField(porRevisar, "descripcion", "No prende la verde");
+    ReflectionTestUtils.setField(porRevisar, "idInstalacion", idInstalacion);
+    porRevisar.confirmar(ahora);
+    reclamoRepository.save(porRevisar);
+    reclamoRepository.save(Reclamo.iniciar(CanalReclamo.SIMULADO, "inicio-2", ahora));
   }
 
   @AfterEach
   void tearDown() {
+    jdbc.update("DELETE FROM reclamo WHERE id_chat LIKE 'inicio-%'");
     String ordenesDeLaInstalacion =
         " (SELECT id_orden_trabajo FROM orden_trabajo WHERE id_instalacion = ?)";
     jdbc.update(
@@ -162,6 +175,7 @@ class ResumenInicioTest {
         .andExpect(jsonPath("$.porVencer").value(1))
         .andExpect(jsonPath("$.enPausa").value(2))
         .andExpect(jsonPath("$.incidentesEnEspera").value(1))
+        .andExpect(jsonPath("$.reclamosPorRevisar").value(1))
         .andExpect(jsonPath("$.incidentesHoy").value(nullValue()))
         .andExpect(jsonPath("$.otsDeHoy").value(nullValue()));
   }
@@ -174,6 +188,7 @@ class ResumenInicioTest {
         .andExpect(jsonPath("$.vencidas").value(2))
         .andExpect(jsonPath("$.incidentesEnEspera").value(1))
         .andExpect(jsonPath("$.incidentesHoy").value(8))
+        .andExpect(jsonPath("$.reclamosPorRevisar").value(1))
         .andExpect(jsonPath("$.pendientesDeAsignar").value(nullValue()))
         .andExpect(jsonPath("$.otsDeHoy").value(nullValue()));
   }
@@ -184,7 +199,8 @@ class ResumenInicioTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.otsDeHoy").value(1))
         .andExpect(jsonPath("$.vencidas").value(nullValue()))
-        .andExpect(jsonPath("$.pendientesDeAsignar").value(nullValue()));
+        .andExpect(jsonPath("$.pendientesDeAsignar").value(nullValue()))
+        .andExpect(jsonPath("$.reclamosPorRevisar").value(nullValue()));
   }
 
   @Test
@@ -192,7 +208,8 @@ class ResumenInicioTest {
     resumen(encargado)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.vencidas").value(nullValue()))
-        .andExpect(jsonPath("$.otsDeHoy").value(nullValue()));
+        .andExpect(jsonPath("$.otsDeHoy").value(nullValue()))
+        .andExpect(jsonPath("$.reclamosPorRevisar").value(nullValue()));
   }
 
   @Test

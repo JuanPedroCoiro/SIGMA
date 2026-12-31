@@ -17,5 +17,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Los flujos largos (registrar incidente, asignar, preventivas) tardan hasta 1,8 s; con la
+    // máquina cargada, más de los 5 s por defecto, y fallaban sin motivo (#179). Un test que pasa
+    // no tarda más: el límite solo cuenta para uno que se cuelga.
+    testTimeout: 15_000,
   },
 })

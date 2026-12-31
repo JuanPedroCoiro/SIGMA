@@ -9,9 +9,9 @@ import java.time.LocalDate;
 
 /**
  * Una OT del tablero de pendientes (CU-9). {@code prioridad} y {@code numeroIncidente} son null en
- * las preventivas; {@code cuadrilla} y {@code fechaEjecucion}, si no está asignada; {@code pausa},
- * si no está en pausa. {@code estadoAnteriorPausa} solo en EN_PAUSA: decide si se puede anular
- * (CU-19).
+ * las preventivas, y {@code fechaPrevista} en las correctivas (#176); {@code cuadrilla} y {@code
+ * fechaEjecucion}, si no está asignada; {@code pausa}, si no está en pausa. {@code
+ * estadoAnteriorPausa} solo en EN_PAUSA: decide si se puede anular (CU-19).
  */
 public record OrdenPendiente(
     Long id,
@@ -27,6 +27,7 @@ public record OrdenPendiente(
     String nombreInstalacion,
     String cuadrilla,
     LocalDate fechaEjecucion,
+    LocalDate fechaPrevista,
     String numeroIncidente,
     Pausa pausa,
     Instant creadoEn) {
@@ -50,6 +51,7 @@ public record OrdenPendiente(
         fila.nombreInstalacion(),
         fila.cuadrilla(),
         fila.fechaEjecucion(),
+        fila.fechaPrevista(),
         fila.numeroIncidente(),
         pausa,
         fila.creadoEn());

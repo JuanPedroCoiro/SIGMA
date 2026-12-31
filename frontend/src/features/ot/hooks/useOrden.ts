@@ -228,8 +228,8 @@ export function useIniciarOrden(id: number) {
  * entre las pendientes sin asignar.
  *
  * Sin respuesta (#147) no se recargan: la tarjeta queda con «Reintentar». Si el primer pedido sí
- * llegó, el reintento recibe «ya está Asignada»; si el técnico puede ver la OT, es de su
- * cuadrilla (si no, el backend responde 403) y la toma se cuenta como hecha.
+ * llegó, el reintento recibe «ya está Asignada». El técnico ve cualquier OT (#112), así que lo que
+ * decide es `puedeOperar`: si es de su cuadrilla, la toma se cuenta como hecha.
  */
 export function useTomarOrden(id: number) {
   const queryClient = useQueryClient()
@@ -262,15 +262,29 @@ export function useTomarOrden(id: number) {
 }
 
 /**
- * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después el técnico ya no la
- * puede abrir (no es de su cuadrilla): la pantalla lo lleva a «Mis OTs».
+ * HU-20: la cuadrilla suelta la OT y vuelve a Pendiente sin asignar. Después ya no es de su
+ * cuadrilla: la pantalla lleva al técnico a «Mis OTs».
+ *
+ * Si el primer pedido llegó pero se perdió la respuesta (#153), el reintento recibe 403 (la OT ya
+ * no es de la cuadrilla). Desde #112 el técnico puede leer cualquier OT: si está Pendiente y sin
+ * cuadrilla, la liberó el primer intento y se cuenta como hecha, igual que el reintento de tomar.
  */
 export function useLiberarOrden(id: number) {
   const queryClient = useQueryClient()
   const actualizar = useActualizarOrden(id)
   return useMutation({
     ...SIN_ESPERAR_LA_RED,
-    mutationFn: () => liberarOrden(id),
+    mutationFn: async () => {
+      try {
+        return await liberarOrden(id)
+      } catch (error) {
+        if (obtenerProblemDetail(error)?.status === 403) {
+          const orden = await obtenerOrden(id).catch(() => null)
+          if (orden?.estado === 'PENDIENTE' && orden.cuadrilla === null) return orden
+        }
+        throw error
+      }
+    },
     onSuccess: (orden) =>
       Promise.all([
         actualizar(orden),

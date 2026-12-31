@@ -215,6 +215,19 @@ class MisOtsControllerTest {
   }
 
   @Test
+  void misOts_preventivaTraeElTrabajo() throws Exception {
+    OrdenTrabajo preventiva =
+        OrdenTrabajo.preventiva(idInstalacion, "Limpiar las ópticas", hoy, Instant.now());
+    preventiva.asignar(norte.getId(), hoy, Instant.now());
+    ordenTrabajoRepository.save(preventiva);
+
+    misOts(tecnicoNorte)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.contenido[0].tipo").value("PREVENTIVA"))
+        .andExpect(jsonPath("$.contenido[0].descripcion").value("Limpiar las ópticas"));
+  }
+
+  @Test
   void misOts_porFechaDeEjecucionYDespuesPorVencimiento() throws Exception {
     OrdenTrabajo manana = guardarOt(Prioridad.ALTA, norte, hoy.plusDays(1), ot -> {});
     OrdenTrabajo hoyMedia = guardarOt(Prioridad.MEDIA, norte, hoy, ot -> {});

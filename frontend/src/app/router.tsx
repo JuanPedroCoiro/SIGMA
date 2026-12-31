@@ -21,7 +21,12 @@ import { NoEncontradaPage } from './NoEncontradaPage'
 import { RutaProtegida } from './rutas/RutaProtegida'
 import { MisOtsPage } from '../features/pendientes/pages/MisOtsPage'
 import { PendientesPage } from '../features/pendientes/pages/PendientesPage'
+import { PorVerificarPage } from '../features/pendientes/pages/PorVerificarPage'
 import { PorValidarPage } from '../features/pendientes/pages/PorValidarPage'
+import { PlanificacionPage } from '../features/planificacion/pages/PlanificacionPage'
+import { ConvertirReclamoPage } from '../features/reclamos/pages/ConvertirReclamoPage'
+import { ReclamoDetallePage } from '../features/reclamos/pages/ReclamoDetallePage'
+import { ReclamosPorRevisarPage } from '../features/reclamos/pages/ReclamosPorRevisarPage'
 
 export const rutas: RouteObject[] = [
   { path: '/iniciar-sesion', element: <InicioSesionPage /> },
@@ -38,6 +43,12 @@ export const rutas: RouteObject[] = [
               { path: 'instalaciones', element: <InstalacionesPage /> },
               { path: 'pendientes', element: <PendientesPage /> },
               { path: 'incidentes/nuevo', element: <RegistrarIncidentePage /> },
+              // Bandeja de reclamos por mensajería (HU-23, CU-23 paso 10).
+              { path: 'reclamos', element: <ReclamosPorRevisarPage /> },
+              { path: 'reclamos/:id', element: <ReclamoDetallePage /> },
+              { path: 'reclamos/:id/convertir', element: <ConvertirReclamoPage /> },
+              // Verificación remota (HU-09, CU-5 3b, #167): los mismos roles que pueden verificar.
+              { path: 'por-verificar', element: <PorVerificarPage /> },
             ],
           },
           {
@@ -66,6 +77,8 @@ export const rutas: RouteObject[] = [
               { path: 'por-validar', element: <PorValidarPage /> },
               // Programar preventivas (HU-06, CU-6): solo la Jefatura.
               { path: 'preventivas/nueva', element: <ProgramarPreventivaPage /> },
+              // Planificación semanal (HU-06, CU-6): solo la Jefatura.
+              { path: 'planificacion', element: <PlanificacionPage /> },
               { path: 'usuarios', element: <UsuariosPage /> },
               { path: 'usuarios/nuevo', element: <NuevoUsuarioPage /> },
               { path: 'usuarios/:id', element: <UsuarioDetallePage /> },

@@ -1,0 +1,9 @@
+{
+  "update_id": 900000011,
+  "channel_post": {
+    "message_id": 19,
+    "chat": {"id": -1009999, "title": "Canal ficticio", "type": "channel"},
+    "date": 1797000090,
+    "text": "aviso"
+  }
+}

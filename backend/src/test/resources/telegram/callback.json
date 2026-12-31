@@ -1,0 +1,16 @@
+{
+  "update_id": 900000005,
+  "callback_query": {
+    "id": "cb-ficticio-1",
+    "from": {"id": 4242001, "is_bot": false, "first_name": "Persona"},
+    "message": {
+      "message_id": 20,
+      "from": {"id": 7000001, "is_bot": true, "first_name": "SigmaBot"},
+      "chat": {"id": 4242001, "type": "private"},
+      "date": 1797000040,
+      "text": "¿Está bien el resumen?"
+    },
+    "chat_instance": "-123",
+    "data": "SI"
+  }
+}

@@ -7,7 +7,9 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.ASIGNACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_CUADRILLA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CAMBIO_ESTADO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.CIERRE_SIN_OT;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.CONVERSION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.DESACTIVACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.DESCARTE;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.FOTOS_AGREGADAS;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.GENERACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.LIBERACION;
@@ -16,6 +18,7 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.OBSERVACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.PAUSA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REANUDACION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REASIGNACION;
+import static com.ciemsa.sigma.auditoria.AccionAuditada.RECEPCION;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.REGISTRO;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.RESTABLECIMIENTO_CONTRASENA;
 import static com.ciemsa.sigma.auditoria.AccionAuditada.VERIFICACION;
@@ -23,6 +26,7 @@ import static com.ciemsa.sigma.auditoria.AccionAuditada.VIDEO_AGREGADO;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.CUADRILLA;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.INCIDENTE;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.ORDEN_TRABAJO;
+import static com.ciemsa.sigma.auditoria.EntidadAuditada.RECLAMO;
 import static com.ciemsa.sigma.auditoria.EntidadAuditada.USUARIO;
 
 import com.ciemsa.sigma.administracion.eventos.EventosCuadrilla.CuadrillaActivada;
@@ -50,6 +54,10 @@ import com.ciemsa.sigma.ot.domain.OrdenReanudada;
 import com.ciemsa.sigma.ot.domain.OrdenValidadaSinVerificacion;
 import com.ciemsa.sigma.ot.domain.OrdenVerificada;
 import com.ciemsa.sigma.ot.domain.VideoIncidenteAgregado;
+import com.ciemsa.sigma.reclamos.domain.EstadoReclamo;
+import com.ciemsa.sigma.reclamos.domain.ReclamoConvertido;
+import com.ciemsa.sigma.reclamos.domain.ReclamoDescartado;
+import com.ciemsa.sigma.reclamos.domain.ReclamoRecibido;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -166,10 +174,21 @@ class BitacoraListener {
         valores("estado", e.estadoNuevo()));
   }
 
-  /** La primera asignación no tiene valor anterior; las siguientes son reasignaciones. */
+  /**
+   * La primera asignación no tiene valor anterior; las siguientes son reasignaciones. Si se
+   * reprogramó, el valor nuevo lleva el motivo y su detalle.
+   */
   @EventListener
   public void on(OrdenAsignada e) {
     boolean primera = e.idCuadrillaAnterior() == null;
+    Map<String, Object> nuevo =
+        valores("idCuadrilla", e.idCuadrillaNueva(), "fechaEjecucion", e.fechaEjecucion());
+    if (e.motivo() != null) {
+      nuevo.put("motivo", e.motivo());
+    }
+    if (e.detalle() != null) {
+      nuevo.put("detalle", e.detalle());
+    }
     auditoria.registrar(
         ORDEN_TRABAJO,
         e.idOrdenTrabajo(),
@@ -183,7 +202,7 @@ class BitacoraListener {
                 e.idCuadrillaAnterior(),
                 "fechaEjecucion",
                 e.fechaEjecucionAnterior()),
-        valores("idCuadrilla", e.idCuadrillaNueva(), "fechaEjecucion", e.fechaEjecucion()));
+        nuevo);
   }
 
   @EventListener
@@ -392,6 +411,62 @@ class BitacoraListener {
         e.ocurridoEn(),
         valores("activa", false),
         valores("activa", true));
+  }
+
+  // --- Reclamos (CU-23) ---
+
+  /**
+   * Sin usuario: lo confirma la persona desde el canal. Ni el id del chat ni el texto (datos
+   * personales).
+   */
+  @EventListener
+  public void on(ReclamoRecibido e) {
+    auditoria.registrarDesdeCanal(
+        RECLAMO,
+        e.idReclamo(),
+        RECEPCION,
+        e.canal().name(),
+        e.ocurridoEn(),
+        valores("canal", e.canal(), "estado", EstadoReclamo.POR_REVISAR));
+  }
+
+  /** Con la propuesta de la IA y la decisión del Operador, para poder compararlas (RF-32). */
+  @EventListener
+  public void on(ReclamoConvertido e) {
+    auditoria.registrar(
+        RECLAMO,
+        e.idReclamo(),
+        CONVERSION,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores(
+            "estado",
+            EstadoReclamo.CONVERTIDO,
+            "idIncidente",
+            e.idIncidente(),
+            "propuesta",
+            e.propuesta(),
+            "decision",
+            valores("idCategoriaFalla", e.idCategoriaFalla(), "idInstalacion", e.idInstalacion())));
+  }
+
+  @EventListener
+  public void on(ReclamoDescartado e) {
+    auditoria.registrar(
+        RECLAMO,
+        e.idReclamo(),
+        DESCARTE,
+        e.idUsuario(),
+        e.ocurridoEn(),
+        null,
+        valores(
+            "estado",
+            EstadoReclamo.DESCARTADO,
+            "propuesta",
+            e.propuesta(),
+            "decision",
+            valores("motivo", e.motivo(), "detalle", e.detalle())));
   }
 
   /** Pares clave-valor en orden; admite valores null (Map.of no). */

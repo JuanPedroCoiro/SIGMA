@@ -1,7 +1,7 @@
 package com.ciemsa.sigma.ot.application;
 
 import com.ciemsa.sigma.ot.domain.FotoInvalidaException;
-import com.ciemsa.sigma.ot.domain.TipoImagen;
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 
 /** Una foto recién subida, todavía sin validar. Sin MultipartFile: la capa web queda en api. */
 public record FotoNueva(String nombreOriginal, byte[] contenido) {

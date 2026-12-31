@@ -1,10 +1,15 @@
 package com.ciemsa.sigma.pendientes;
 
+import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
+import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
 import com.ciemsa.sigma.ot.domain.TipoOT;
 import java.time.Instant;
 
-/** Fila plana de la consulta de OTs por validar: JPQL no arma records anidados. */
+/**
+ * Fila plana de las consultas de OTs por validar y por verificar: JPQL no arma records anidados.
+ * {@code origen} es null en las preventivas; {@code resultadoVerificacion}, si no se verificó.
+ */
 public record FilaOrdenPorValidar(
     Long id,
     String numero,
@@ -16,4 +21,6 @@ public record FilaOrdenPorValidar(
     String nombreCuadrilla,
     Instant cerradaEn,
     Instant fechaLimite,
-    Instant observadaEn) {}
+    Instant observadaEn,
+    OrigenIncidente origen,
+    ResultadoVerificacion resultadoVerificacion) {}

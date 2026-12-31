@@ -30,12 +30,12 @@ import com.ciemsa.sigma.ot.domain.OrigenIncidente;
 import com.ciemsa.sigma.ot.domain.Prioridad;
 import com.ciemsa.sigma.ot.domain.ReglaSLA;
 import com.ciemsa.sigma.ot.domain.ResultadoVerificacion;
-import com.ciemsa.sigma.ot.domain.TipoImagen;
 import com.ciemsa.sigma.ot.infrastructure.AdjuntoRepository;
 import com.ciemsa.sigma.ot.infrastructure.IncidenteRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrdenTrabajoRepository;
 import com.ciemsa.sigma.ot.infrastructure.OrganismoRepository;
 import com.ciemsa.sigma.ot.infrastructure.ReglaSlaRepository;
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import com.ciemsa.sigma.shared.seguridad.Rol;
 import com.ciemsa.sigma.shared.seguridad.UsuarioAutenticado;
 import java.math.BigDecimal;
@@ -304,6 +304,36 @@ class ValidacionOtControllerTest {
             jsonPath(fila + ".nombreCuadrilla").value(contains("Cuadrilla Validación Norte")))
         .andExpect(jsonPath(fila + ".cerradaEnPlazo").value(contains(true)))
         .andExpect(jsonPath(fila + ".yaObservada").value(contains(false)));
+  }
+
+  /**
+   * Los tres estados de la verificación (#167): la pantalla arma el texto con estos dos campos. Una
+   * «no comunica» no aparece porque volvió a la cuadrilla.
+   */
+  @Test
+  void porValidar_traeSiRequiereVerificacionYElResultado() throws Exception {
+    OrdenTrabajo comunica = guardarCerrada(Duration.ofHours(1));
+    verificar(operador, comunica, "COMUNICA", null).andExpect(status().isOk());
+    OrdenTrabajo sinVerificar = guardarCerrada(Duration.ofHours(1));
+    OrdenTrabajo reclamo = guardarCerrada(OrigenIncidente.RECLAMO_ORGANISMO);
+    OrdenTrabajo preventiva = guardarPreventivaCerrada();
+
+    ResultActions respuesta =
+        mvc.perform(get(POR_VALIDAR).param("size", "100").with(user(jefatura)))
+            .andExpect(status().isOk());
+    assertVerificacion(respuesta, comunica, true, "COMUNICA");
+    assertVerificacion(respuesta, sinVerificar, true, null);
+    assertVerificacion(respuesta, reclamo, false, null);
+    assertVerificacion(respuesta, preventiva, false, null);
+  }
+
+  private static void assertVerificacion(
+      ResultActions respuesta, OrdenTrabajo ot, boolean requiere, String resultado)
+      throws Exception {
+    String fila = "$.contenido[?(@.id == %d)]".formatted(ot.getId());
+    respuesta
+        .andExpect(jsonPath(fila + ".requiereVerificacion").value(contains(requiere)))
+        .andExpect(jsonPath(fila + ".resultadoVerificacion").value(contains(resultado)));
   }
 
   // --- Detalle de la OT ---

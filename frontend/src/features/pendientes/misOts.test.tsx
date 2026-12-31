@@ -81,6 +81,32 @@ describe('bandeja «Mis OTs» (HU-07)', () => {
     expect(screen.getByRole('listitem', { name: 'OT-0001' })).toHaveClass('tarjeta-mi-ot-vencida')
   })
 
+  it('preventiva_loDiceYMuestraElTrabajo', async () => {
+    const preventiva = {
+      idIncidente: null,
+      prioridad: null,
+      fechaLimite: null,
+      descripcion: 'Limpiar las ópticas',
+    }
+    base.ordenes.push(
+      ordenDeNorte(50, preventiva),
+      ordenDeNorte(51, {
+        ...preventiva,
+        estado: 'PENDIENTE',
+        idCuadrilla: null,
+        fechaEjecucion: null,
+      }),
+    )
+    renderizarRuta('/mis-ots')
+
+    for (const numero of ['OT-0050', 'OT-0051']) {
+      const item = within(await screen.findByRole('listitem', { name: numero }))
+      expect(item.getByText('Preventiva')).toBeVisible()
+      expect(item.getByText('Limpiar las ópticas')).toBeVisible()
+    }
+    expect(tarjeta('OT-0001').queryByText('Preventiva')).not.toBeInTheDocument()
+  })
+
   it('porFechaDeEjecucion_laAtrasadaPrimero', async () => {
     orden(2).fechaEjecucion = '2020-01-01'
     renderizarRuta('/mis-ots')

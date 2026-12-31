@@ -26,6 +26,7 @@ function aFila(orden: OrdenSimulada): OrdenDeMiCuadrilla {
     prioridad: orden.prioridad,
     categoria: categoria?.nombre ?? null,
     numeroIncidente: incidente?.numero ?? null,
+    descripcion: orden.descripcion ?? null,
     fechaEjecucion: orden.fechaEjecucion,
     fechaLimite: orden.fechaLimite,
     slaDefinido: orden.fechaLimite !== null,

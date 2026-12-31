@@ -5,9 +5,10 @@ package com.ciemsa.sigma.pendientes;
  * el frontend no muestra esa tarjeta.
  *
  * <ul>
- *   <li>Jefatura: pendientesDeAsignar, vencidas, porVencer, enPausa, incidentesEnEspera.
- *   <li>Operador: vencidas, incidentesEnEspera, incidentesHoy.
  *   <li>Técnico: otsDeHoy (de su cuadrilla).
+ *   <li>Jefatura: pendientesDeAsignar, vencidas, porVencer, enPausa, incidentesEnEspera,
+ *       reclamosPorRevisar.
+ *   <li>Operador: vencidas, incidentesEnEspera, incidentesHoy, reclamosPorRevisar.
  * </ul>
  */
 public record ResumenInicio(
@@ -17,9 +18,10 @@ public record ResumenInicio(
     Long enPausa,
     Long incidentesEnEspera,
     Long incidentesHoy,
-    Long otsDeHoy) {
+    Long otsDeHoy,
+    Long reclamosPorRevisar) {
 
   public static ResumenInicio sinTarjetas() {
-    return new ResumenInicio(null, null, null, null, null, null, null);
+    return new ResumenInicio(null, null, null, null, null, null, null, null);
   }
 }

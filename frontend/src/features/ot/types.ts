@@ -291,6 +291,30 @@ export type DatosAsignacion = {
   idCuadrilla: number
   /** «2026-11-12»: fecha sin hora. */
   fechaEjecucion: string
+  /** Solo al reprogramar: cambiar la fecha de una OT asignada (RF-10). */
+  motivo?: MotivoReprogramacion
+  detalle?: string
+}
+
+export const MOTIVOS_REPROGRAMACION = ['MATERIALES', 'CLIMA', 'TERCERO', 'OTRO'] as const
+
+export type MotivoReprogramacion = (typeof MOTIVOS_REPROGRAMACION)[number]
+
+export const ETIQUETA_MOTIVO_REPROGRAMACION: Record<MotivoReprogramacion, string> = {
+  MATERIALES: 'Falta de materiales',
+  CLIMA: 'Clima',
+  TERCERO: 'Causa de un tercero',
+  OTRO: 'Otro',
+}
+
+/** Cambiar la fecha de ejecución de una OT asignada es reprogramarla: lo mismo que OrdenTrabajo. */
+export function esReprogramacion(
+  orden: { estado: EstadoOT; fechaEjecucion: string | null },
+  fecha: string,
+) {
+  return (
+    orden.estado === 'ASIGNADA' && orden.fechaEjecucion !== null && orden.fechaEjecucion !== fecha
+  )
 }
 
 /** Largo máximo de la descripción de una preventiva (OrdenTrabajo.LARGO_MAXIMO_DESCRIPCION). */
@@ -335,13 +359,18 @@ export function esCategoriaOtra(categoria: CategoriaFalla | undefined) {
   return categoria?.nombre.toLowerCase() === CATEGORIA_OTRA.toLowerCase()
 }
 
-export const ORIGENES_INCIDENTE = ['RECLAMO_ORGANISMO', 'MONITOREO'] as const
+/** Los que se eligen al registrar a mano. */
+export const ORIGENES_MANUALES = ['RECLAMO_ORGANISMO', 'MONITOREO'] as const
+
+/** Con MENSAJERIA, que solo sale de convertir un reclamo (HU-23). */
+export const ORIGENES_INCIDENTE = [...ORIGENES_MANUALES, 'MENSAJERIA'] as const
 
 export type OrigenIncidente = (typeof ORIGENES_INCIDENTE)[number]
 
 export const ETIQUETA_ORIGEN: Record<OrigenIncidente, string> = {
   RECLAMO_ORGANISMO: 'Reclamo de un organismo',
   MONITOREO: 'Detección en el monitoreo',
+  MENSAJERIA: 'Mensajería',
 }
 
 export const PRIORIDADES: readonly Prioridad[] = ['ALTA', 'MEDIA', 'BAJA']

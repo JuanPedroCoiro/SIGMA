@@ -75,6 +75,39 @@ describe('OTs por validar (HU-09, CU-5 paso 1)', () => {
     expect(await screen.findByText('Fuera del plazo')).toBeVisible()
   })
 
+  it('verificacion_losTresEstados', async () => {
+    base.idSesion = ID_JEFATURA
+    // OT-0006 es una preventiva: la cerramos para tener una en la lista.
+    orden(6).estado = 'CERRADA_TECNICA'
+    orden(6).cierre = { ...orden(7).cierre!, idOperacion: 'cerrada-ot-6' }
+    renderizarRuta('/por-validar')
+
+    const tabla = await screen.findByRole('table', { name: 'OTs por validar' })
+    const fila = (numero: string) =>
+      within(tabla)
+        .getAllByRole('row')
+        .find((f) => within(f).queryByRole('link', { name: numero }))!
+    expect(within(tabla).getByRole('columnheader', { name: 'Verificación' })).toBeVisible()
+    expect(fila('OT-0004')).toHaveTextContent('Sin verificar')
+    expect(fila('OT-0007')).toHaveTextContent('No lleva verificación')
+    expect(fila('OT-0006')).toHaveTextContent('No lleva verificación')
+    expect(within(fila('OT-0004')).getByText('Sin verificar').closest('td')).toHaveAttribute(
+      'data-etiqueta',
+      'Verificación',
+    )
+  })
+
+  it('verificacion_comunica', async () => {
+    base.idSesion = ID_JEFATURA
+    verificadaComunica()
+    renderizarRuta('/por-validar')
+
+    const tabla = await screen.findByRole('table', { name: 'OTs por validar' })
+    const celda = within(tabla).getByText('Comunica').closest('td')!
+    expect(celda).toHaveAttribute('data-etiqueta', 'Verificación')
+    expect(within(tabla).queryByText('Sin verificar')).not.toBeInTheDocument()
+  })
+
   it('sinOts_loIndica', async () => {
     base.idSesion = ID_JEFATURA
     orden(4).estado = 'VALIDADA'

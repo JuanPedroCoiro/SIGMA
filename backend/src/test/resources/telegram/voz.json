@@ -1,0 +1,9 @@
+{
+  "update_id": 900000008,
+  "message": {
+    "message_id": 16,
+    "chat": {"id": 4242001, "type": "private"},
+    "date": 1797000060,
+    "voice": {"file_id": "voz-1", "duration": 4, "mime_type": "audio/ogg"}
+  }
+}

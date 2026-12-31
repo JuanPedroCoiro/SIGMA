@@ -78,7 +78,8 @@ code {
 }
 
 .campo input,
-.campo select {
+.campo select,
+.campo textarea {
   font: inherit;
   padding: 0.5rem 0.75rem;
   color: var(--texto-fuerte);
@@ -87,8 +88,13 @@ code {
   border-radius: 0.375rem;
 }
 
+.campo textarea {
+  resize: vertical;
+}
+
 .campo input[aria-invalid='true'],
-.campo select[aria-invalid='true'] {
+.campo select[aria-invalid='true'],
+.campo textarea[aria-invalid='true'] {
   border-color: var(--error);
 }
 

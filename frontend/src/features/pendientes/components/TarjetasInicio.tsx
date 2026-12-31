@@ -47,6 +47,12 @@ const TARJETAS: Tarjeta[] = [
     enlace: '/pendientes',
   },
   {
+    clave: 'reclamosPorRevisar',
+    singular: 'reclamo por revisar',
+    plural: 'reclamos por revisar',
+    enlace: '/reclamos',
+  },
+  {
     clave: 'incidentesHoy',
     singular: 'incidente registrado hoy',
     plural: 'incidentes registrados hoy',

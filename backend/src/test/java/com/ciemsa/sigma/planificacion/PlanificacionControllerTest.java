@@ -143,6 +143,9 @@ class PlanificacionControllerTest {
     jdbc.update(
         "DELETE FROM tramo_cuadrilla_ot WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
         idInstalacion);
+    jdbc.update(
+        "DELETE FROM reprogramacion WHERE id_orden_trabajo IN" + ordenesDeLaInstalacion,
+        idInstalacion);
     jdbc.update("DELETE FROM orden_trabajo WHERE id_instalacion = ?", idInstalacion);
     jdbc.update("DELETE FROM incidente WHERE id_instalacion = ?", idInstalacion);
     jdbc.update("DELETE FROM instalacion WHERE id_instalacion = ?", idInstalacion);
@@ -331,7 +334,8 @@ class PlanificacionControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"idsOrdenTrabajo": [%d], "idCuadrilla": %d, "fechaEjecucion": "%s"}
+                    {"idsOrdenTrabajo": [%d], "idCuadrilla": %d, "fechaEjecucion": "%s",
+                     "motivo": "CLIMA"}
                     """
                         .formatted(ot.getId(), sur.getId(), lunes.plusDays(3))))
         .andExpect(status().isOk());

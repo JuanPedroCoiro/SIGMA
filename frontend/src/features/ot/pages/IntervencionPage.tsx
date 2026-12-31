@@ -99,6 +99,14 @@ export function IntervencionPage() {
             <dd>{datos.incidente.descripcion}</dd>
           </>
         )}
+        {datos.tipo === 'PREVENTIVA' && (
+          <>
+            <dt>Trabajo a realizar</dt>
+            <dd>{datos.descripcion ?? 'Sin descripción'}</dd>
+            <dt>Fecha prevista</dt>
+            <dd>{datos.fechaPrevista ? formatearFechaMontevideo(datos.fechaPrevista) : '—'}</dd>
+          </>
+        )}
         <dt>Fecha de ejecución</dt>
         <dd>{datos.fechaEjecucion ? formatearFechaMontevideo(datos.fechaEjecucion) : '—'}</dd>
         <dt>Vencimiento</dt>

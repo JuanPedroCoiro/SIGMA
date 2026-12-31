@@ -112,6 +112,7 @@ export function OrdenDetallePage() {
       {datos.cierre && <Cierre orden={datos} />}
 
       {datos.incidente && <Incidente incidente={datos.incidente} />}
+      {datos.tipo === 'PREVENTIVA' && <TrabajoPreventivo orden={datos} />}
 
       <FotosDeLaIntervencion idOrden={datos.id} />
 
@@ -275,6 +276,22 @@ function Incidente({ incidente }: { incidente: IncidenteDeOT }) {
       </dl>
       <FotosDelIncidente idIncidente={incidente.id} />
       <VideoDelIncidente idIncidente={incidente.id} />
+    </section>
+  )
+}
+
+/** Lo que el técnico tiene que hacer en una preventiva (HU-06, #176): no tiene incidente. */
+function TrabajoPreventivo({ orden }: { orden: OrdenTrabajoDetalle }) {
+  return (
+    <section aria-labelledby="titulo-trabajo">
+      <h2 id="titulo-trabajo">Trabajo a realizar</h2>
+      <dl className="orden-datos">
+        <Fila termino="Trabajo" valor={orden.descripcion ?? 'Sin descripción'} />
+        <Fila
+          termino="Fecha prevista"
+          valor={orden.fechaPrevista ? formatearFechaMontevideo(orden.fechaPrevista) : '—'}
+        />
+      </dl>
     </section>
   )
 }

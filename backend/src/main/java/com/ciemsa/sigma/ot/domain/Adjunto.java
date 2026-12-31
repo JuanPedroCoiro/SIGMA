@@ -1,5 +1,6 @@
 package com.ciemsa.sigma.ot.domain;
 
+import com.ciemsa.sigma.shared.archivos.TipoImagen;
 import com.ciemsa.sigma.shared.domain.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

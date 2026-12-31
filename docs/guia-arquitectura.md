@@ -27,7 +27,7 @@ Las flechas de la izquierda marcan quién depende de quién: `api` usa `applicat
 
 ## Backend: paquetes y reglas de dependencia
 
-El código se organiza primero por módulo y después por capa. Los módulos son los siete de la Fig. 19 del anteproyecto, que a su vez siguen los módulos de requerimientos de 1.8. Todos tienen las mismas cuatro capas, aunque alguna quede casi vacía.
+El código se organiza primero por módulo y después por capa. Los módulos son los siete de la Fig. 19 del anteproyecto, que a su vez siguen los módulos de requerimientos de 1.8, más `reclamos`, que se sumó en el sprint 5 con RF-31 y RF-32 (Anexo I). Todos tienen las mismas cuatro capas, aunque alguna quede casi vacía.
 
 ```text
 com.ciemsa.sigma
@@ -37,12 +37,18 @@ com.ciemsa.sigma
 │   ├── domain/             # BaseEntity, DomainException, eventos base
 │   ├── seguridad/          # Spring Security: sesión, hash, roles, UsuarioActual
 │   ├── archivos/           # AlmacenArchivos y sus adaptadores
-│   └── tareas/             # tareas programadas (marcar OTs vencidas)
+│   └── configuracion/      # Clock, zona horaria, tareas programadas (TareasConfig)
 ├── ot/                     # Módulo 2 (núcleo): estructura COMPLETA
 │   ├── api/                # IncidenteController, OrdenTrabajoController, DTOs
 │   ├── application/        # IncidenteService, OrdenTrabajoService
 │   ├── domain/             # Incidente, OrdenTrabajo, EstadoOT, ReglaSLA, eventos
 │   └── infrastructure/     # repositorios Spring Data y adaptadores
+├── reclamos/               # Módulo 8: reclamos por mensajería, estructura COMPLETA
+│   ├── api/                # ReclamoController, CanalSimuladoController, WebhookTelegramController
+│   ├── application/        # AbandonoReclamosService, RecepcionMensajesService, ProcesadorMensajes
+│   ├── domain/             # Reclamo, EstadoReclamo, MensajeReclamo, FotoReclamo, eventos;
+│   │                       # CanalMensajeria (puerto), MensajeEntrante, MensajeRecibido
+│   └── infrastructure/     # repositorios Spring Data; telegram/ y simulado/ (adaptadores del canal)
 ├── inventario/             # Módulo 4: estructura LIVIANA (ejemplo)
 │   ├── MaterialController.java
 │   ├── MaterialService.java
@@ -67,8 +73,11 @@ Cada paquete se crea cuando una historia lo necesita, no todos de entrada.
 | 5 Pendientes y reportes | `pendientes` | Ninguna: consultas sobre `ot` | RF-16 a RF-19 |
 | 6 Auditoría | `auditoria` | RegistroAuditoria | RF-21 |
 | 7 Administración | `administracion` | Usuario, Cuadrilla | RF-23 a RF-29 (RF-20 está en shared/seguridad) |
+| 8 Reclamos por mensajería | `reclamos` | Reclamo, MensajeReclamo, FotoReclamo | RF-31, RF-32 (Anexo I) |
 
 Las pantallas de alta y edición de instalaciones y equipos (RF-24 a RF-26) están en `administracion`, como en la Fig. 19, pero las entidades son de `activos` y se modifican por su servicio. Los catálogos que usa el cálculo del vencimiento (Organismo, CategoriaFalla, ReglaSLA) quedan en `ot` porque en el MVP se cargan por script y solo los usa ese módulo.
+
+`reclamos` tiene las cuatro capas, como `ot`, porque tiene reglas propias: estados con patrón State (`EstadoReclamo`), la conversación y la propuesta de la IA. Está separado de `ot` para aislar el canal y la IA: un reclamo no es un incidente hasta que el Operador lo convierte, y la conversión pasa por el servicio de `ot` (#187). Cada módulo programa sus propias tareas en su `application`; `TareasConfig` solo las habilita.
 
 | Capa | Contiene | Puede usar | No puede usar |
 | --- | --- | --- | --- |
@@ -103,6 +112,8 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | Almacenamiento de fotos (`AlmacenArchivos`) | Sí | Disco local en desarrollo, almacenamiento de objetos en la nube (1.11.1). Es el «adaptador de archivos» de la Fig. 19 |
 | Usuario actual (`UsuarioActual`) | Sí | Aísla Spring Security: los servicios piden el usuario y su rol sin depender del framework |
 | Lector de planillas (`LectorPlanilla`) | Sí | La importación de instalaciones (RF-29) acepta XLSX y CSV con la misma salida |
+| Canal de mensajería (`CanalMensajeria`) | Sí | Telegram y el simulado hoy, WhatsApp después (RNF-12): la conversación no sabe por dónde llegó el mensaje. El adaptador se elige por `CanalReclamo` |
+| Modelo de IA (`ModeloIA`) | Sí | Anthropic y simulado: la conversación y la propuesta no saben cuál es ni si hay uno. Se elige por propiedad (`sigma.ia.proveedor`) |
 | Fecha y hora actual | Ya existe | Se inyecta `java.time.Clock` para probar vencimientos con fechas fijas |
 | Cálculo del vencimiento | No | Lo resuelve `ReglaSLA` con datos de la base (RNF-9): un organismo nuevo es una fila, no código |
 | Notificaciones | No | El anteproyecto no tiene notificaciones: la OT aparece en «Mis OTs» y las alertas se ven en pantalla |
@@ -110,7 +121,7 @@ Se crea una interfaz cuando hay, o puede haber pronto, más de una implementaci�
 | `IncidenteService`, `OrdenTrabajoService`, etc. | No | Una sola implementación; se prueban con Mockito igual |
 | Mappers | No | MapStruct genera la clase |
 
-`AlmacenArchivos` vive en `shared/archivos` y `LectorPlanilla` en `administracion`; sus implementaciones van en `infrastructure` y se eligen por perfil de Spring (`@Profile("dev")`, `@Profile("prod")`).
+`AlmacenArchivos` vive en `shared/archivos` y `LectorPlanilla` en `administracion`; sus implementaciones van en `infrastructure` y se eligen por perfil de Spring (`@Profile("dev")`, `@Profile("prod")`). Los adaptadores de `CanalMensajeria` van en `reclamos/infrastructure/telegram` y `/simulado`, y se prenden por propiedad, no por perfil (ver «Canales de mensajería»).
 
 ## Patrones de diseño aplicados
 
@@ -499,13 +510,13 @@ Configuración de Spring Security elegida para RF-20 y RNF-3, verificada de punt
 | Bloqueo (CU-12 4c) | 5 intentos fallidos seguidos → 15 min (`sigma.seguridad.duracion-bloqueo`). Lo cuenta `IntentosIngresoListener` con los eventos de Spring Security; la regla está en `Usuario` | `IntentosIngresoListener`, `Usuario` |
 | Orden de los chequeos | Bloqueo antes de la contraseña (423 aunque sea correcta); cuenta desactivada después (solo se revela con la contraseña correcta) | `SecurityConfig.authenticationProvider` |
 | Errores 401 y 403 | Los errores de los filtros pasan por `ManejadorErroresSeguridad` al `GlobalExceptionHandler`: `sin-sesion`, `credenciales`, `cuenta-desactivada`, `usuario-bloqueado` (423), `sin-permiso` y `csrf` | `ManejadorErroresSeguridad` |
-| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping` y `/actuator/health`. El resto de `/api/**` y `/actuator/**` exige sesión. El frontend (`index.html` y sus assets) es público desde #96: no tiene datos, solo pide la API | `SecurityConfig` |
+| Rutas públicas | `POST /api/v1/sesion`, `/api/v1/ping`, `/actuator/health` y el webhook de Telegram (`POST /api/v1/canales/telegram/webhook`, #183), que se autentica con su header secreto. El resto de `/api/**` y `/actuator/**` exige sesión. El frontend (`index.html` y sus assets) es público desde #96: no tiene datos, solo pide la API | `SecurityConfig` |
 | Usuario actual | Los servicios usan `UsuarioActual` (`id()`, `rol()`), sin depender de Spring Security | `UsuarioActualSesion` |
 
 Reglas para lo que venga:
 
 - Todo endpoint nuevo exige sesión por defecto. Si además depende del rol, lleva `@PreAuthorize` en la clase o en el método, y **los métodos con `@PreAuthorize` o `@Transactional` van `public`**: con métodos de paquete, el proxy puede no aplicarlos, sin ningún aviso. Cada endpoint restringido tiene un test que verifica el 403 con otro rol.
-- Ningún pedido que modifica datos se excluye del CSRF, tampoco el login.
+- Ningún pedido que modifica datos se excluye del CSRF, tampoco el login. La única excepción es el webhook de Telegram (#183): no usa sesión y lo autentica el header `X-Telegram-Bot-Api-Secret-Token`. El CSRF protege los pedidos que se autentican con la cookie del navegador, y un sitio ajeno no puede hacer que un navegador mande ese header a otro origen sin un preflight de CORS, que no habilitamos. Se excluye solo `POST` en esa ruta exacta, y un test verifica que la excepción no alcanza a otras rutas ni métodos.
 - El frontend llama siempre con el `cliente` compartido (envía la cookie y el token). Después del login **y del logout** vuelve a pedir `GET /api/v1/sesion`: así carga el estado real y recibe el token CSRF nuevo, que Spring renueva en los dos casos.
 - La cookie `Secure` en el servidor quedó en el perfil `prod` (#96, ver «Despliegue»).
 - Pendiente: cortar la sesión de un usuario en el momento en que se lo desactiva (fuera del sprint 1).
@@ -530,7 +541,9 @@ Pedido del Taller de Deploy (27/10): en un contenedor no hay dónde entrar a mir
 
 Reglas para lo que venga:
 
-- **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones), que pueden traer datos personales (Ley 18.331). Solo ids, estados y cantidades.
+- **Nunca en un log:** contraseñas ni hashes, cookies de sesión, tokens CSRF, correos, nombres, teléfonos ni textos libres (descripción del incidente, motivos, observaciones, texto de un mensaje), que pueden traer datos personales (Ley 18.331). Tampoco el id del chat de un canal de mensajería, el token de Telegram ni la URL de su API, que lleva el token adentro. Solo ids, estados y cantidades.
+- La base tampoco los muestra: con `logServerErrorDetail=false` en el driver de PostgreSQL, un error dice qué restricción falló, no los valores. Vale para toda la app. `ProcesadorMensajes` loguea las excepciones con `ExcepcionSinMensaje`: la clase y el stack, sin el mensaje.
+- Las librerías quedan en INFO también en desarrollo: `org.springframework.web.client` en DEBUG imprimiría la URL de Telegram con el token.
 - Para loguear un evento de negocio nuevo, agregar un método en `LogEventosOt` (o en un listener igual en su módulo) con `@TransactionalEventListener(fallbackExecution = true)`. No loguear dentro de la entidad ni del controller.
 - Una excepción que ya maneja `GlobalExceptionHandler` no se loguea de nuevo donde se lanza: el manejador decide el nivel.
 - Usar `@Slf4j` de Lombok y los parámetros de SLF4J (`log.info("OT {} asignada", id)`), nunca la concatenación de strings.
@@ -555,7 +568,8 @@ navegador ──HTTPS──> proxy de la plataforma ──HTTP──> contenedor
 | Imagen | `Dockerfile` en la raíz, en tres etapas: Node compila el frontend, Maven arma el jar con el frontend en `static/`, y la imagen final lleva solo el JRE y el jar. Los tags de las imágenes base son fijos, y la imagen corre con un usuario sin privilegios (`sigma`) | `Dockerfile`, `.dockerignore` |
 | Rutas de React | Una ruta sin extensión que no es de `/api` ni de `/actuator` devuelve `index.html`, así que recargar en `/ordenes/4` no da 404. Un asset que no existe (`/assets/x.js`) sí da 404 | `FrontendConfig` |
 | Perfil | `SPRING_PROFILES_ACTIVE=prod`, ya definido en la imagen: logs en JSON, cookie `Secure` y `forward-headers-strategy=framework`, para que Spring sepa que el proxy recibió el pedido por HTTPS | `application-prod.properties` |
-| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Configuración | Todo por variables de entorno de la plataforma: `SPRING_DATASOURCE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `SIGMA_JEFATURA_CORREO` y `SIGMA_JEFATURA_CONTRASENA`; para los canales de mensajería (#183), `SIGMA_TELEGRAM_HABILITADO`, `SIGMA_TELEGRAM_TOKEN`, `SIGMA_TELEGRAM_SECRETO` y `SIGMA_CANAL_SIMULADO`; para el modelo de IA (#184), `SIGMA_IA_PROVEEDOR`, `SIGMA_IA_TOPE_MENSUAL_USD`, `SIGMA_IA_PRECIO_ENTRADA`, `SIGMA_IA_PRECIO_SALIDA`, `SIGMA_IA_CLAVE` y `SIGMA_IA_MODELO`. Ninguna credencial va en la imagen ni en el repo | Plataforma; `docker/.env` en local |
+| Canal simulado | `SIGMA_CANAL_SIMULADO=true` lo prende en testing, para la demo sin teléfono y el #188. Las respuestas que leyó la demo quedan en memoria y **se pierden al reiniciar**: con cero réplicas mínimas, cada vez que la plataforma apaga el contenedor | Plataforma |
 | Primera Jefatura | Al arrancar, si no hay ninguna Jefatura activa y están las dos variables, se crea con la contraseña hasheada. La contraseña tiene que tener entre 10 y 72 caracteres. El log no muestra ni el correo ni la contraseña. Con una Jefatura activa no hace nada, así que se pueden dejar las variables o borrarlas después del primer arranque | `JefaturaInicial` |
 | Datos de testing | `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/datos-prueba`: esquema y catálogos de prueba. Nunca `db/datos-dev`, porque la contraseña de esos usuarios está publicada en el repo | Variables de la plataforma |
 | Fotos | Volumen persistente montado en `/var/sigma/archivos` (`SIGMA_ARCHIVOS`). Sin volumen, las fotos se pierden con cada despliegue | `Dockerfile`, plataforma |
@@ -572,6 +586,119 @@ Reglas para lo que venga:
 - Nada de estado en el contenedor: los archivos van al volumen y los datos, a la base.
 - Una ruta nueva del backend va bajo `/api/v1`. Si no, `FrontendConfig` la tomaría como una ruta de React.
 
+
+## Canales de mensajería (#183)
+
+SIGMA recibe y contesta los mensajes de una persona sin saber por qué canal llegan (RF-31, RNF-12). Cada canal es un adaptador del puerto `CanalMensajeria`: hoy Telegram y el simulado, y después WhatsApp, sin tocar la conversación. El canal entrega cada mensaje, ya normalizado (`MensajeEntrante`), a `ConversacionService` (sección siguiente), que lo entiende y completa el reclamo.
+
+```text
+HILO DEL PEDIDO
+  WebhookTelegramController   secreto antes de leer el cuerpo (401) · cuerpo ≤ 1 MB
+    → NormalizadorTelegram    Ignorado / NoEntendido → 200 y fin
+    → RecepcionMensajesService
+        INSERT … ON CONFLICT DO NOTHING en mensaje_recibido (su propia transacción, con commit)
+        repetido → 200 y fin
+        ProcesadorMensajes.encolar · cola llena o app apagándose → borra la marca → 503
+  200 vacío, sin transacción abierta
+
+HILO canal-1 (uno solo: los mensajes salen en el orden en que llegaron)
+  botón       → confirmarEleccion (answerCallbackQuery; si falla, WARN) → ConversacionService
+  no admitido → «Por ahora puedo recibir texto, fotos y tu ubicación.»
+  lo demás    → ConversacionService
+  una excepción → ERROR en el log y sigue con el siguiente
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Puerto | `enviarTexto`, `enviarOpciones` (botones con etiqueta y valor), `pedirUbicacion`, `descargarFoto` (10 MB y tipo por los bytes, `FotoRecibida.de`) y `confirmarEleccion` | `CanalMensajeria` |
+| Selección | Cada adaptador es un bean que existe solo si su canal está prendido por propiedad; `CanalesMensajeria` los toma por `CanalReclamo` | `CanalesMensajeria` |
+| Proceso | Fuera del pedido, en un solo hilo: a esta escala alcanza y asegura el orden por chat. El executor no es un bean (no reemplaza al de Spring Boot). Al apagar, termina lo encolado (hasta 20 s) | `ProcesadorMensajes` |
+| Transacciones | Ninguna abierta mientras se llama al canal. La conversación abre las suyas, cortas, y llama al canal después del commit | `ConversacionService` |
+| Repetidos | En la base, no en memoria, porque Telegram reintenta y la app se reinicia: `(canal, id_externo)` único en `mensaje_recibido`, sin el contenido. Dos pedidos simultáneos encolan uno solo | `MensajeRecibidoRepository` |
+| Retención | Las marcas se borran a los 2 días (`sigma.canales.retencion-ids`): Telegram guarda los updates no entregados hasta 24 horas. La limpieza corre a los 5 minutos de cada arranque y después cada 12 horas, porque con cero réplicas mínimas la app no está prendida a una hora fija | `LimpiezaMensajesRecibidosService` |
+| Caída | Si la app muere de golpe entre el 200 y el proceso, ese mensaje se pierde: la persona no recibe respuesta y vuelve a escribir. Aceptado para el MVP; un apagado normal vacía la cola antes | `ProcesadorMensajes` |
+| Telegram | `RestClient` con timeouts de conexión y de lectura, sin librerías de Telegram. Toda falla pasa a `CanalNoDisponibleException` con el método y el status, sin la excepción original, porque la URL lleva el token | `ClienteTelegram`, `CanalTelegram` |
+| Configuración | `SIGMA_TELEGRAM_HABILITADO`, apagado por defecto. Prendido, la app no arranca sin `SIGMA_TELEGRAM_TOKEN` ni `SIGMA_TELEGRAM_SECRETO`, y el error nombra la variable que falta | `PropiedadesTelegram` |
+| Updates | De los chats privados: texto, foto (la más grande), ubicación y botón (`callback_query`). Se ignoran grupos, canales y editados; lo demás recibe una explicación de qué se puede mandar | `NormalizadorTelegram` |
+| Simulado | `POST /api/v1/canales/simulado/mensajes` (texto, ubicación o botón en JSON; foto en multipart) y `GET /api/v1/canales/simulado/chats/{idChat}/respuestas`, por el mismo camino que Telegram. Operador y Jefatura. Prendido en `dev` y en los tests; en testing, con `SIGMA_CANAL_SIMULADO`. Las respuestas se pierden al reiniciar | `CanalSimulado`, `CanalSimuladoController` |
+
+Reglas para lo que venga:
+
+- Un canal nuevo (WhatsApp) es un adaptador de `CanalMensajeria`, un valor de `CanalReclamo` (con su CHECK en `reclamo` y `mensaje_recibido`) y una entrada que normalice a `MensajeEntrante` y llame a `RecepcionMensajesService.aceptar`.
+- Los tests asíncronos no usan `Thread.sleep`: `ProcesadorMensajes.esperarCola` espera a que se procese todo lo encolado hasta ese momento.
+
+## Conversación guiada (#184)
+
+Una persona deja un reclamo completo por chat: dónde es, qué pasó y, si quiere, fotos (HU-22, CU-23, RF-31). **El backend decide qué falta y qué preguntar.** El modelo de IA solo interpreta lo que la persona escribe, y sin modelo todo funciona igual con preguntas fijas.
+
+```text
+HILO canal-1 · ConversacionService.recibir
+  ┌ TX 1 · TurnoConversacion.recibir
+  │   conversación abierta del chat, o una nueva · guarda el mensaje
+  └ COMMIT
+  sin transacción   foto → canal.descargarFoto
+                    texto, si falta el lugar → InterpreteMensajes
+                      tapa datos → ¿queda tope? → ModeloIA (8 s) → suma el uso → valida
+  ┌ TX 2 · TurnoConversacion.aplicar
+  │   aplica los datos · Reclamo.avanzar · «Sí, enviar» → POR_REVISAR + ReclamoRecibido
+  └ COMMIT
+  sin transacción   EnvioRespuestas → canal (un reintento)
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Pasos | `Reclamo.avanzar` va al primer dato que falta: lugar, qué pasó, fotos, resumen. Por eso lo que ya se sabe se saltea solo, y «Corregir» vuelve al resumen sin código aparte | `Reclamo`, `PasoConversacion` |
+| Botones | El valor lleva el reclamo, el turno y la acción. El turno sube con cada pregunta o dato nuevo: un «Sí, enviar» viejo no confirma datos que la persona no vio. Un «sí» escrito tampoco confirma | `EleccionBoton` |
+| Lugar | Por código, por palabras (nombre, ruta y dirección) o por ubicación, con las instalaciones activas a menos de 2 km (`sigma.reclamos.distancia-maxima-metros`). Si no aparece, queda la dirección o la ubicación sin instalación | `InstalacionService`, `TurnoConversacion` |
+| Límites | 15 mensajes por conversación y 30 minutos sin escribir: después, `ABANDONADO` | `Reclamo` |
+| Concurrencia | Cada transacción se repite una vez ante un choque, sin volver a bajar la foto ni a llamar al modelo | `ConversacionService` |
+| Envío | Un reintento si no hubo respuesta o con 5xx, ninguno con 4xx. Si falla, WARN con el id del reclamo: el reclamo ya está guardado, y `/start` repite la pregunta | `EnvioRespuestas` |
+| Modelo | Se llama solo con un texto o una leyenda, mientras falta el lugar. Devuelve tres textos (`instalacion`, `direccion`, `quePaso`), que se buscan en la base o solo completan lo que falta. De «qué pasó» se guardan las palabras de la persona, no las del modelo | `ModeloIA`, `TurnoConversacion` |
+| Falla del modelo | Sin respuesta en 8 s en total, con error (el log dice el status) o con un JSON que no cumple: WARN y se sigue con las preguntas fijas. Sin reintentos, porque hay un solo hilo. Cada llamada deja en el log la operación, si respondió, los milisegundos y los tokens, también si falla o se corta | `ClienteModelo`, `LectorRespuestaModelo` |
+| Datos personales | Antes de llamar se tapan correos, teléfonos y cédulas, sin tocar los códigos de instalación. Nunca se mandan el chat, el nombre ni el teléfono. **Límite:** un nombre escrito en medio del texto no se reconoce; por eso la bienvenida pide no ponerlo | `EnmascaradorDatosPersonales` |
+| Gasto | Tope mensual (5 USD por defecto, mes de Montevideo) que se controla antes de cada llamada: se puede pasar, como mucho, por una. Al llegar, un solo WARN en el mes y preguntas fijas. Una llamada que falla suma con 0 tokens | `GastoModeloService`, `uso_modelo_ia` |
+| Proveedor real | Messages API de Anthropic con `RestClient`, sin SDK, y `claude-haiku-5-5`. Respuesta con un esquema JSON, razonamiento apagado y 512 tokens de salida como máximo. Las instrucciones van en `system`; el mensaje de la persona, aparte y como un campo de un JSON, porque es un dato. Una respuesta cortada o rechazada se descarta, pero sus tokens suman | `ModeloIAAnthropic`, `InstruccionesModelo` |
+| Configuración | `SIGMA_IA_PROVEEDOR`: `ninguno` (por defecto), `simulado` (en `dev`) o `anthropic`. Con `anthropic`, `SIGMA_IA_CLAVE` y los dos precios mayores que 0 son obligatorios; `SIGMA_IA_MODELO` tiene un valor por defecto y tiene que aceptar el razonamiento apagado. Un valor mal escrito o que falta no deja arrancar la app, y el error nombra la variable sin mostrar la clave | `PropiedadesIa` |
+
+Reglas para lo que venga:
+
+- Otro proveedor es un adaptador de `ModeloIA` en `infrastructure/ia` y un valor de `PropiedadesIa.Proveedor`. Toda falla pasa a `ModeloNoDisponibleException`, sin la excepción original. Con precios en 0 el tope nunca corta: por eso un proveedor real los exige.
+- La clave de Anthropic se crea asociada a un solo workspace: una de toda la organización exige otro header y da 400.
+- Antes de prender un proveedor real con personas, revisar la transferencia de datos al exterior (Ley 18.331, R16). La bienvenida ya avisa que un servicio externo procesa el texto, con cualquier proveedor.
+- **Antes de sumar WhatsApp, resolver cuándo sale ese aviso.** El primer mensaje va al modelo antes de que salga la bienvenida. En Telegram casi no pasa, porque el primer contacto es `/start`, que no va al modelo y ya la muestra; en WhatsApp la persona escribe directamente.
+- Los textos que ve la persona van todos en `TextosConversacion`.
+
+## Propuesta de la IA (#185)
+
+Cuando la persona confirma, el modelo propone la categoría de falla y la instalación (RF-32), y el Operador las ve como sugerencia en la bandeja, en el detalle y al convertir. **Nunca se aplican solas** (CU-23, R16). Si no hay modelo, falla o no queda presupuesto, el reclamo queda «Sin propuesta» y todo sigue igual.
+
+```text
+HILO canal-1 · el mensaje «Sí, enviar»
+  TX 2 de la conversación   POR_REVISAR + ReclamoRecibido → COMMIT
+                            PropuestaReclamoListener encola la tarea de abajo
+  sin transacción           sale «REC-nnnn»
+
+HILO canal-1 · la propuesta, detrás de lo que ya estaba en la cola
+  lecturas cortas           reclamo (¿sigue POR_REVISAR?) · categorías activas · candidatas
+  sin transacción           tapa datos → ClienteModelo (tope, 8 s, gasto) → valida
+  ┌ TX · ReclamoRepository.guardarPropuesta
+  └ COMMIT
+```
+
+| Tema | Cómo quedó | Dónde |
+| --- | --- | --- |
+| Cuándo | Después del commit y en el hilo de los canales: la persona recibe su número sin esperar al modelo. Con la cola llena, WARN y queda sin propuesta. Si la app se cae antes, no se reintenta | `PropuestaReclamoListener` |
+| Qué se manda | Descripción y dirección con los datos personales tapados, los nombres de las categorías y las candidatas (código, nombre, ruta, dirección y metros). Nunca el chat, los ids de la base ni las coordenadas de la persona | `ConsultaPropuesta` |
+| Candidatas | Con dirección y ubicación, las 10 más cercanas a menos de 2 km. Solo con dirección, todas las activas si son 100 o menos. La dirección de la instalación va porque a veces el kilómetro está solo ahí | `PropuestaReclamoService`, `InstalacionCandidata` |
+| Sin candidatas | Se pide solo la categoría: si la persona ya indicó la instalación, y si mandó solo la ubicación, porque entonces tocó «Ninguna de estas» o no había ninguna cerca | `PropuestaReclamoService` |
+| Respuesta | El nombre de la categoría y el código de la instalación, o null ante la duda. Se aceptan solo si estaban en lo que se mandó, y el id sale de esa lista. Un valor ajeno se descarta sin perder el otro; un JSON que no cumple, entero | `LectorRespuestaModelo`, `PropuestaReclamoService` |
+| Esquema | Fijo, sin la lista de valores: el proveedor compila cada esquema nuevo antes de responder (lo guarda 24 horas desde el último uso), y uno por reclamo pagaría esa demora dentro de los 8 s. La duración en el log sirve para medirla | `InstruccionesModelo` |
+| Concurrencia | Un solo UPDATE con `estado = 'POR_REVISAR'`: si el Operador ya decidió, no cambia nada | `ReclamoRepository.guardarPropuesta` |
+| Bitácora | Guardarla no se audita: va junto con la decisión, en `ReclamoConvertido` y `ReclamoDescartado` | `PropuestaIa` |
+
+**La propuesta no sube `version`: es una excepción a propósito.** El Operador puede tener el reclamo leído mientras el modelo responde, y una sugerencia no puede darle un 409. Si guarda su decisión después, Hibernate escribe todas las columnas y la propuesta queda como él la leyó, igual que en la bitácora. Por eso `Reclamo` no puede llevar `@DynamicUpdate`. Dos Operadores a la vez siguen protegidos por `version`.
+
+**Límite:** si el texto de la persona da órdenes y el modelo le hiciera caso con un valor de la lista, el backend no puede distinguirlo. El daño máximo es una sugerencia equivocada.
 
 ## Frontend React
 
@@ -684,7 +811,7 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 - Repositorios genéricos propios sobre Spring Data.
 - Arquitectura hexagonal completa con puertos y adaptadores para todo; solo los puertos de la sección de interfaces.
 - Modelo de dominio separado del modelo JPA.
-- Microservicios, colas de mensajes o CQRS.
+- Microservicios, colas de mensajes o CQRS. El executor de un solo hilo de `ProcesadorMensajes` (#183) no es una cola de mensajes: corre dentro del proceso, sin broker ni otro servicio.
 - Capas "por si acaso" (`Manager`, `Helper`, `Util` con lógica de negocio).
 
 **Atajos que tampoco hacemos** (la otra punta):
@@ -711,5 +838,11 @@ Los módulos no se crean vacíos de entrada: cada paquete aparece cuando una his
 | Lombok en el backend (`@Getter`, `@RequiredArgsConstructor`; sin `@Data` ni `@Setter` en entidades) | Esta guía (#19) |
 | Logs técnicos a stdout, en JSON (ECS) en el servidor, con id de correlación y de usuario; separados de la bitácora | Taller de Deploy (27/10); esta guía, «Logs técnicos (#95)» |
 | Una sola imagen Docker: Spring sirve la API y el frontend desde el mismo origen; configuración por variables de entorno | Taller de Deploy (27/10); esta guía, «Despliegue (#96)» |
+| Módulo `reclamos` (RF-31, RF-32, RNF-12), separado de `ot` para aislar el canal y la IA | Anexo I; esta guía (19/12, #182) |
+| `TipoImagen` en `shared/archivos`: la usan `ot` y `reclamos` | Esta guía (19/12, #182) |
+| Canales de mensajería detrás de `CanalMensajeria`, procesados aparte en un solo hilo, con los repetidos controlados en la base | Esta guía, «Canales de mensajería (#183)» (21/12) |
+| El backend decide los pasos de la conversación y el modelo de IA solo interpreta, detrás de `ModeloIA`, con tope de gasto y datos personales tapados | Esta guía, «Conversación guiada (#184)» (22/12) |
+| La propuesta de la IA se guarda con un UPDATE condicional que no sube `version`, para no darle un 409 al Operador | Esta guía, «Propuesta de la IA (#185)» (27/12) |
+| Webhook de Telegram sin sesión ni CSRF, autenticado con el header secreto | Esta guía, «Seguridad (HU-01)» y «Canales de mensajería (#183)» (21/12) |
 
 Si aparece una decisión nueva que no esté en el anteproyecto, se agrega una fila y, si cambia algo de lo entregado, una fila en la tabla de cambios del capítulo 2.

@@ -1,5 +1,12 @@
 // Reflejan los DTOs del backend (#43); se escriben a mano hasta tener el OpenAPI.
-import type { EstadoOT, MotivoPausa, Observacion, Prioridad, TipoOT } from '../ot/types'
+import type {
+  EstadoOT,
+  MotivoPausa,
+  Observacion,
+  Prioridad,
+  ResultadoVerificacion,
+  TipoOT,
+} from '../ot/types'
 
 export const CRITERIOS_ORDEN = ['VENCIMIENTO', 'PRIORIDAD', 'CREACION'] as const
 
@@ -41,6 +48,8 @@ export type OrdenPendiente = {
   cuadrilla: string | null
   /** Fecha (aaaa-mm-dd) de la asignación; null si no está asignada (#87). */
   fechaEjecucion: string | null
+  /** Fecha prevista (aaaa-mm-dd) de las preventivas; null en las correctivas (#176). */
+  fechaPrevista: string | null
   /** null en las preventivas. */
   numeroIncidente: string | null
   /** null si no está en pausa. */
@@ -78,6 +87,8 @@ export type OrdenDeMiCuadrilla = {
   categoria: string | null
   /** null en las preventivas. */
   numeroIncidente: string | null
+  /** El trabajo a hacer en las preventivas; null en las correctivas. */
+  descripcion: string | null
   /** «2026-11-12»; null si no tiene. */
   fechaEjecucion: string | null
   /** null = «SLA sin definir» (o preventiva). */
@@ -113,6 +124,7 @@ export type ResumenInicio = {
   incidentesEnEspera: number | null
   incidentesHoy: number | null
   otsDeHoy: number | null
+  reclamosPorRevisar: number | null
 }
 
 /** GET /api/v1/mi-cuadrilla (HU-20): la cuadrilla del técnico y a cuáles se puede sumar. */
@@ -150,4 +162,24 @@ export type OrdenPorValidar = {
   cerradaEnPlazo: boolean | null
   /** Volvió a cerrarse después de una observación. */
   yaObservada: boolean
+  /** Si lleva la verificación remota (CU-5 3b, #167): solo las de incidentes de monitoreo. */
+  requiereVerificacion: boolean
+  /** La del último cierre; null si no se verificó. */
+  resultadoVerificacion: ResultadoVerificacion | null
+}
+
+/**
+ * Una OT cerrada técnicamente que espera la verificación remota (HU-09, CU-5 3b, #167). Solo las de
+ * incidentes que la llevan: siempre tiene incidente y prioridad.
+ */
+export type OrdenPorVerificar = {
+  id: number
+  numero: string
+  numeroIncidente: string
+  prioridad: Prioridad
+  codigoInstalacion: string
+  nombreInstalacion: string
+  /** null si quedó sin cuadrilla. */
+  nombreCuadrilla: string | null
+  cerradaEn: string
 }

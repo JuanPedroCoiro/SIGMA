@@ -53,6 +53,14 @@ public class OrdenTrabajo extends BaseEntity {
 
   private static final String PREFIJO_NO_COMUNICA = "Verificación remota: no comunica.";
 
+  /**
+   * Los orígenes de incidente cuyas OTs llevan la verificación remota (CU-5 3b, #167). La usan
+   * {@link #requiereVerificacion(OrigenIncidente)} y la consulta de «Por verificar», para que la
+   * regla viva en un solo lugar.
+   */
+  public static final Set<OrigenIncidente> ORIGENES_CON_VERIFICACION =
+      Set.of(OrigenIncidente.MONITOREO);
+
   /** Largo máximo de la descripción del trabajo de una preventiva (descripcion). */
   public static final int LARGO_MAXIMO_DESCRIPCION = 2000;
 
@@ -177,6 +185,12 @@ public class OrdenTrabajo extends BaseEntity {
   @Getter(AccessLevel.NONE)
   private final List<TramoCuadrillaOT> tramos = new ArrayList<>();
 
+  /** La OT es la única que agrega reprogramaciones. */
+  @OneToMany(mappedBy = "ordenTrabajo", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OrderBy("id")
+  @Getter(AccessLevel.NONE)
+  private final List<Reprogramacion> reprogramaciones = new ArrayList<>();
+
   @Transient
   @Getter(AccessLevel.NONE)
   private final List<Pendiente> pendientes = new ArrayList<>();
@@ -257,6 +271,11 @@ public class OrdenTrabajo extends BaseEntity {
     return Collections.unmodifiableList(tramos);
   }
 
+  /** Los cambios de fecha de la OT, del más viejo al más nuevo. */
+  public List<Reprogramacion> getReprogramaciones() {
+    return Collections.unmodifiableList(reprogramaciones);
+  }
+
   /**
    * Tiempos de la OT hasta {@code ahora}: total desde que se generó, en pausa por motivo (la
    * abierta cuenta hasta ahora) y efectivo. Null si ya no está abierta: no se guarda cuándo se
@@ -280,19 +299,52 @@ public class OrdenTrabajo extends BaseEntity {
   // Operaciones (Fig. 7 y Fig. 18): delegan en el estado
 
   /**
-   * Asignar o reasignar (Jefatura, HU-05). Deja pendiente un {@link OrdenAsignada} con la cuadrilla
-   * anterior; si la cuadrilla y la fecha son las mismas, no cambia nada y no hay evento. El técnico
-   * usa {@link #tomar}.
+   * Asignar o reasignar (Jefatura, HU-05) sin motivo: sirve mientras no cambie la fecha de una OT
+   * asignada.
    */
   public void asignar(Long idCuadrilla, LocalDate fechaEjecucion, Instant ahora) {
+    asignar(idCuadrilla, fechaEjecucion, null, null, null, ahora);
+  }
+
+  /**
+   * Asignar o reasignar. Cambiar la fecha de una OT asignada es reprogramarla y exige el motivo
+   * (RF-10, CU-6 5a); en los demás casos el motivo se ignora. Deja pendiente un {@link
+   * OrdenAsignada} con la cuadrilla anterior; si la cuadrilla y la fecha son las mismas, no cambia
+   * nada y no hay evento. El técnico usa {@link #tomar}.
+   */
+  public void asignar(
+      Long idCuadrilla,
+      LocalDate fechaEjecucion,
+      MotivoReprogramacion motivo,
+      String detalle,
+      Long idUsuario,
+      Instant ahora) {
     Long anterior = this.idCuadrilla;
     LocalDate fechaAnterior = this.fechaEjecucion;
     boolean sinCambios =
         Objects.equals(idCuadrilla, anterior) && Objects.equals(fechaEjecucion, fechaAnterior);
+    // Se valida antes de cambiar nada
+    Reprogramacion reprogramacion =
+        estado == EstadoOT.ASIGNADA
+                && fechaAnterior != null
+                && !fechaAnterior.equals(fechaEjecucion)
+            ? Reprogramacion.registrar(
+                this, fechaAnterior, fechaEjecucion, motivo, detalle, idUsuario)
+            : null;
     estado.asignar(this, idCuadrilla, fechaEjecucion, ahora);
+    if (reprogramacion != null) {
+      reprogramaciones.add(reprogramacion);
+    }
     if (!sinCambios) {
       pendientes.add(
-          new AsignacionPendiente(anterior, idCuadrilla, fechaAnterior, fechaEjecucion, ahora));
+          new AsignacionPendiente(
+              anterior,
+              idCuadrilla,
+              fechaAnterior,
+              fechaEjecucion,
+              reprogramacion == null ? null : reprogramacion.getMotivo(),
+              reprogramacion == null ? null : reprogramacion.getDetalle(),
+              ahora));
     }
   }
 
@@ -302,7 +354,7 @@ public class OrdenTrabajo extends BaseEntity {
    */
   public void tomar(Long idCuadrilla, LocalDate hoy, Instant ahora) {
     estado.tomar(this, idCuadrilla, hoy, ahora);
-    pendientes.add(new AsignacionPendiente(null, idCuadrilla, null, hoy, ahora));
+    pendientes.add(new AsignacionPendiente(null, idCuadrilla, null, hoy, null, null, ahora));
   }
 
   /**
@@ -397,7 +449,7 @@ public class OrdenTrabajo extends BaseEntity {
    * ya lo trae de su consulta y no carga el incidente.
    */
   public static boolean requiereVerificacion(OrigenIncidente origenIncidente) {
-    return origenIncidente == OrigenIncidente.MONITOREO;
+    return origenIncidente != null && ORIGENES_CON_VERIFICACION.contains(origenIncidente);
   }
 
   /**
@@ -475,7 +527,9 @@ public class OrdenTrabajo extends BaseEntity {
               a.fechaEjecucionAnterior(),
               a.fechaEjecucion(),
               idUsuario,
-              a.ocurridoEn());
+              a.ocurridoEn(),
+              a.motivo(),
+              a.detalle());
       case PausaPendiente p ->
           new OrdenPausada(id, p.motivo(), p.detalle(), p.idUsuario(), p.ocurridoEn());
       case ReanudacionPendiente r ->
@@ -647,6 +701,8 @@ public class OrdenTrabajo extends BaseEntity {
       Long cuadrillaNueva,
       LocalDate fechaEjecucionAnterior,
       LocalDate fechaEjecucion,
+      MotivoReprogramacion motivo,
+      String detalle,
       Instant ocurridoEn)
       implements Pendiente {}
 

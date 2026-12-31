@@ -219,6 +219,50 @@ describe('asignar OTs desde el tablero (#41)', () => {
     expect(base.ordenes.find((o) => o.id === 1)?.idCuadrilla).toBe(1)
   })
 
+  it('cambiarLaFechaDeUnaAsignada_pideElMotivoYLoEnvia', async () => {
+    renderizarRuta('/pendientes')
+    const dialogo = await abrirDialogo(['OT-0001'], 'Reasignar OT-0001')
+    // Con la fecha que ya tiene no hay reprogramación.
+    expect(within(dialogo).queryByLabelText('Motivo de la reprogramación')).toBeNull()
+
+    const manana = hoyEnMontevideo(new Date(Date.now() + DIA))
+    fireEvent.change(within(dialogo).getByLabelText('Fecha de ejecución'), {
+      target: { value: manana },
+    })
+    fireEvent.change(within(dialogo).getByLabelText('Cuadrilla'), { target: { value: '2' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Reasignar' }))
+
+    expect(await within(dialogo).findByText('Elegí el motivo de la reprogramación.')).toBeVisible()
+    expect(base.ordenes.find((o) => o.id === 1)?.fechaEjecucion).toBe(hoyEnMontevideo())
+
+    fireEvent.change(within(dialogo).getByLabelText('Motivo de la reprogramación'), {
+      target: { value: 'CLIMA' },
+    })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Reasignar' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(base.ordenes.find((o) => o.id === 1)?.fechaEjecucion).toBe(manana)
+  })
+
+  it('motivoOtroSinDetalle_pideElDetalle', async () => {
+    renderizarRuta('/pendientes')
+    const dialogo = await abrirDialogo(['OT-0001'], 'Reasignar OT-0001')
+
+    fireEvent.change(within(dialogo).getByLabelText('Fecha de ejecución'), {
+      target: { value: hoyEnMontevideo(new Date(Date.now() + DIA)) },
+    })
+    fireEvent.change(within(dialogo).getByLabelText('Cuadrilla'), { target: { value: '2' } })
+    fireEvent.change(within(dialogo).getByLabelText('Motivo de la reprogramación'), {
+      target: { value: 'OTRO' },
+    })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Reasignar' }))
+
+    expect(
+      await within(dialogo).findByText('Detallá el motivo de la reprogramación.'),
+    ).toBeVisible()
+    expect(base.ordenes.find((o) => o.id === 1)?.idCuadrilla).toBe(1)
+  })
+
   it('soloOfreceCasillaEnLasQueSePuedenAsignar', async () => {
     renderizarRuta('/pendientes')
 

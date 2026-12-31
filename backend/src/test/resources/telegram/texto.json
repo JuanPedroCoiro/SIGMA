@@ -1,0 +1,10 @@
+{
+  "update_id": 900000001,
+  "message": {
+    "message_id": 11,
+    "from": {"id": 4242001, "is_bot": false, "first_name": "Persona", "language_code": "es"},
+    "chat": {"id": 4242001, "first_name": "Persona", "type": "private"},
+    "date": 1797000000,
+    "text": "La roja del cruce no prende"
+  }
+}

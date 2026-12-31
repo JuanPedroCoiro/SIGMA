@@ -7,7 +7,12 @@ import { formatearFechaMontevideo, hoyEnMontevideo } from '../../../shared/lib/f
 import { useCuadrillas } from '../../administracion/hooks/useCuadrillas'
 import { esquemaAsignacion, type CamposAsignacion, type ValoresAsignacion } from '../esquemas'
 import { useAsignarOrdenes, useCargaPorCuadrilla } from '../hooks/useOrden'
-import type { EstadoOT } from '../types'
+import {
+  esReprogramacion,
+  ETIQUETA_MOTIVO_REPROGRAMACION,
+  MOTIVOS_REPROGRAMACION,
+  type EstadoOT,
+} from '../types'
 import { textoCuadrilla } from '../textoCuadrilla'
 
 type Orden = {
@@ -32,7 +37,8 @@ type Props = {
  * ninguna. Muestra cuántas OTs ya tiene cada cuadrilla ese día (3). Si todas las OTs ya están
  * asignadas se titula «Reasignar» (CU-2 5a); si alguna lo está, muestra su asignación actual (#87).
  * Una cuadrilla sin técnicos activos se marca y, si se elige, se advierte que nadie va a ver las OTs
- * hasta sumarle uno; la Jefatura puede asignar igual (#124).
+ * hasta sumarle uno; la Jefatura puede asignar igual (#124). Si cambia la fecha de alguna OT
+ * asignada, pide el motivo de la reprogramación (RF-10).
  */
 export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
   const asignar = useAsignarOrdenes()
@@ -45,11 +51,20 @@ export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
     control,
     formState: { errors, isSubmitting },
   } = useForm<CamposAsignacion, unknown, ValoresAsignacion>({
-    resolver: zodResolver(esquemaAsignacion),
-    defaultValues: { fechaEjecucion: hoyEnMontevideo(), idCuadrilla: '' },
+    resolver: zodResolver(
+      esquemaAsignacion((fecha) => ordenes.some((o) => esReprogramacion(o, fecha))),
+    ),
+    defaultValues: {
+      fechaEjecucion: fechaInicial(ordenes),
+      idCuadrilla: '',
+      motivo: '',
+      detalle: '',
+    },
   })
   const fecha = useWatch({ control, name: 'fechaEjecucion' })
   const idCuadrilla = useWatch({ control, name: 'idCuadrilla' })
+  const motivo = useWatch({ control, name: 'motivo' })
+  const reprogramadas = fecha ? ordenes.filter((o) => esReprogramacion(o, fecha)) : []
   const carga = useCargaPorCuadrilla(fecha)
   const ordenesDeCuadrilla = new Map((carga.data ?? []).map((c) => [c.idCuadrilla, c.ordenes]))
   const activas = (cuadrillas.data ?? []).filter((c) => c.activa)
@@ -61,7 +76,14 @@ export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
       await asignar.mutateAsync({ idsOrdenTrabajo: ordenes.map((o) => o.id), ...valores })
       onAsignadas()
     } catch (error) {
-      setErrorGeneral(aplicarErroresDelServidor(error, setError, ['fechaEjecucion', 'idCuadrilla']))
+      setErrorGeneral(
+        aplicarErroresDelServidor(error, setError, [
+          'fechaEjecucion',
+          'idCuadrilla',
+          'motivo',
+          'detalle',
+        ]),
+      )
     }
   }
 
@@ -109,6 +131,58 @@ export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
             </span>
           )}
         </div>
+
+        {reprogramadas.length > 0 && (
+          <>
+            <div className="campo">
+              <label htmlFor="asignacion-motivo">Motivo de la reprogramación</label>
+              <select
+                id="asignacion-motivo"
+                aria-invalid={errors.motivo ? true : undefined}
+                aria-describedby={
+                  errors.motivo ? 'asignacion-motivo-error' : 'asignacion-motivo-ayuda'
+                }
+                {...register('motivo')}
+              >
+                <option value="">Elegí un motivo</option>
+                {MOTIVOS_REPROGRAMACION.map((m) => (
+                  <option key={m} value={m}>
+                    {ETIQUETA_MOTIVO_REPROGRAMACION[m]}
+                  </option>
+                ))}
+              </select>
+              <span id="asignacion-motivo-ayuda" className="campo-ayuda">
+                Cambia la fecha de {reprogramadas.map((o) => o.numero).join(', ')}.
+              </span>
+              {errors.motivo && (
+                <span id="asignacion-motivo-error" className="campo-error">
+                  {errors.motivo.message}
+                </span>
+              )}
+            </div>
+            <div className="campo">
+              <label htmlFor="asignacion-detalle">Detalle</label>
+              <textarea
+                id="asignacion-detalle"
+                rows={3}
+                aria-required={motivo === 'OTRO'}
+                aria-invalid={errors.detalle ? true : undefined}
+                aria-describedby={
+                  errors.detalle ? 'asignacion-detalle-error' : 'asignacion-detalle-ayuda'
+                }
+                {...register('detalle')}
+              />
+              <span id="asignacion-detalle-ayuda" className="campo-ayuda">
+                {motivo === 'OTRO' ? 'Obligatorio.' : 'Opcional.'}
+              </span>
+              {errors.detalle && (
+                <span id="asignacion-detalle-error" className="campo-error">
+                  {errors.detalle.message}
+                </span>
+              )}
+            </div>
+          </>
+        )}
 
         <div className="campo">
           <label htmlFor="asignacion-cuadrilla">Cuadrilla</label>
@@ -158,6 +232,17 @@ export function DialogoAsignacion({ ordenes, onCerrar, onAsignadas }: Props) {
       </form>
     </Modal>
   )
+}
+
+/**
+ * Si todas están asignadas para el mismo día y ese día no pasó, se propone ese: cambiar solo la
+ * cuadrilla no las reprograma. Si no, hoy.
+ */
+function fechaInicial(ordenes: Orden[]) {
+  const hoy = hoyEnMontevideo()
+  const fecha = ordenes[0]?.fechaEjecucion
+  const comun = ordenes.every((o) => o.estado === 'ASIGNADA' && o.fechaEjecucion === fecha)
+  return comun && fecha && fecha >= hoy ? fecha : hoy
 }
 
 function textoAsignacionActual(orden: Orden) {

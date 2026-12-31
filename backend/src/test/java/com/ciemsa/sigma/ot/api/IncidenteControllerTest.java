@@ -255,6 +255,21 @@ class IncidenteControllerTest {
         .andExpect(jsonPath("$.errores[*].campo", hasItem("descripcion")));
   }
 
+  @Test
+  void registrar_origenMensajeriaSinReclamo_devuelve400() throws Exception {
+    String json =
+        """
+      {"idInstalacion": %d, "origen": "MENSAJERIA", "idCategoriaFalla": %d, "descripcion": "Roja"}
+      """
+            .formatted(idInstalacion, idLampara);
+
+    registrar(json)
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.detail").value("El origen Mensajería solo sale de convertir un reclamo."));
+    assertThat(eventos.stream(IncidenteRegistrado.class)).isEmpty();
+  }
+
   // --- Consultar ---
 
   @Test

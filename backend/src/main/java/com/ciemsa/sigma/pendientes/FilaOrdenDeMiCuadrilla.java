@@ -32,4 +32,5 @@ public record FilaOrdenDeMiCuadrilla(
     String detallePausa,
     Instant inicioPausa,
     String motivoObservacion,
-    Instant observadaEn) {}
+    Instant observadaEn,
+    String descripcion) {}

@@ -11,6 +11,9 @@ export type OpcionMenu = {
 export const opcionesMenu: OpcionMenu[] = [
   { ruta: '/', etiqueta: 'Inicio' },
   { ruta: '/pendientes', etiqueta: 'Pendientes', roles: ['JEFATURA', 'OPERADOR'] },
+  { ruta: '/reclamos', etiqueta: 'Reclamos por revisar', roles: ['JEFATURA', 'OPERADOR'] },
+  // La Jefatura también puede abrir /por-verificar, pero esas OTs ya las ve en «Por validar» (#167).
+  { ruta: '/por-verificar', etiqueta: 'Por verificar', roles: ['OPERADOR'] },
   { ruta: '/por-validar', etiqueta: 'Por validar', roles: ['JEFATURA'] },
   { ruta: '/mis-ots', etiqueta: 'Mis OTs', roles: ['TECNICO'] },
   {
@@ -19,6 +22,7 @@ export const opcionesMenu: OpcionMenu[] = [
     roles: ['JEFATURA', 'OPERADOR'],
   },
   { ruta: '/preventivas/nueva', etiqueta: 'Programar preventiva', roles: ['JEFATURA'] },
+  { ruta: '/planificacion', etiqueta: 'Planificación', roles: ['JEFATURA'] },
   { ruta: '/mapa', etiqueta: 'Mapa', roles: ['JEFATURA', 'OPERADOR', 'TECNICO'] },
   { ruta: '/instalaciones', etiqueta: 'Instalaciones', roles: ['JEFATURA', 'OPERADOR'] },
   { ruta: '/usuarios', etiqueta: 'Usuarios', roles: ['JEFATURA'] },

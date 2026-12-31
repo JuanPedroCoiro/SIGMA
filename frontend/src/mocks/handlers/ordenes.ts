@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw/http'
 import {
   puedeAnularse,
+  esReprogramacion,
   puedeAsignarse,
   type IncidenteDeOT,
   type MotivoPausa,
@@ -51,7 +52,13 @@ const EN_MANOS_DE_LA_CUADRILLA = ['ASIGNADA', 'EN_PROCESO', 'EN_PAUSA']
 
 type DatosPausa = { motivo?: MotivoPausa; detalle?: string | null }
 
-type DatosAsignacion = { idsOrdenTrabajo?: number[]; idCuadrilla?: number; fechaEjecucion?: string }
+type DatosAsignacion = {
+  idsOrdenTrabajo?: number[]
+  idCuadrilla?: number
+  fechaEjecucion?: string
+  motivo?: string
+  detalle?: string
+}
 
 type DatosPreventivas = {
   idsInstalacion?: number[]
@@ -132,9 +139,9 @@ export function estaVencida(orden: OrdenSimulada, ahora: number = Date.now()) {
 
 /**
  * Como OrdenTrabajo.requiereVerificacion (#167): solo las OTs de incidentes detectados por
- * monitoreo llevan la verificación remota.
+ * monitoreo llevan la verificación remota. También la usa «Por verificar» (pendientes.ts).
  */
-function requiereVerificacion(orden: OrdenSimulada) {
+export function requiereVerificacion(orden: OrdenSimulada) {
   return incidenteDe(orden)?.origen === 'MONITOREO'
 }
 
@@ -370,7 +377,7 @@ export const handlersOrdenes = [
   http.post('/api/v1/ordenes/asignar', async ({ request }) => {
     const rechazo = exigirJefatura()
     if (rechazo) return rechazo
-    const { idsOrdenTrabajo, idCuadrilla, fechaEjecucion } =
+    const { idsOrdenTrabajo, idCuadrilla, fechaEjecucion, motivo, detalle } =
       (await request.json()) as DatosAsignacion
 
     const errores: ErrorCampo[] = []
@@ -421,6 +428,13 @@ export const handlersOrdenes = [
         'Regla de negocio no cumplida',
         `${noAsignable.numero}: No se puede asignar una OT en estado ${noAsignable.estado}.`,
       )
+    }
+    // Como Reprogramacion (RF-10): el motivo, y el detalle con OTRO.
+    if (ordenes.some((o) => esReprogramacion(o, fechaEjecucion))) {
+      if (!motivo) return reglaNegocio('Indicá el motivo de la reprogramación.')
+      if (motivo === 'OTRO' && !detalle?.trim()) {
+        return reglaNegocio('Detallá el motivo de la reprogramación.')
+      }
     }
     const ahora = new Date().toISOString()
     for (const orden of ordenes) {

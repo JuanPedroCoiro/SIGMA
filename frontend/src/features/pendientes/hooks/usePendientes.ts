@@ -6,6 +6,7 @@ import {
   listarIncidentesEnEspera,
   listarOrdenesPendientes,
   listarOrdenesPorValidar,
+  listarOrdenesPorVerificar,
 } from '../api/pendientesApi'
 import type { CriterioOrden, EstadoTablero } from '../types'
 
@@ -41,6 +42,18 @@ export function useOrdenesPorValidar(pagina: number) {
   return useQuery({
     queryKey: [CLAVE_ORDENES, 'por-validar', pagina],
     queryFn: () => listarOrdenesPorValidar({ page: pagina }),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * HU-09 (CU-5 3b, #167): las OTs que esperan la verificación remota. Bajo [CLAVE_ORDENES]: verificar
+ * la invalida, así que la OT sale de la lista sin recargar la página.
+ */
+export function useOrdenesPorVerificar(pagina: number) {
+  return useQuery({
+    queryKey: [CLAVE_ORDENES, 'por-verificar', pagina],
+    queryFn: () => listarOrdenesPorVerificar({ page: pagina }),
     placeholderData: keepPreviousData,
   })
 }

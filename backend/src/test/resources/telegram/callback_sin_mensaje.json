@@ -1,0 +1,10 @@
+{
+  "update_id": 900000006,
+  "callback_query": {
+    "id": "cb-ficticio-2",
+    "from": {"id": 4242001, "is_bot": false, "first_name": "Persona"},
+    "inline_message_id": "inline-1",
+    "chat_instance": "-123",
+    "data": "SI"
+  }
+}

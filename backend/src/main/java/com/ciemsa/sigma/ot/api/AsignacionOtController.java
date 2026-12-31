@@ -33,7 +33,12 @@ public class AsignacionOtController {
   @PostMapping("/asignar")
   public List<OrdenTrabajoDetalle> asignar(@Valid @RequestBody AsignarOtsRequest req) {
     return asignacionOtService
-        .asignar(req.idsOrdenTrabajo(), req.idCuadrilla(), req.fechaEjecucion())
+        .asignar(
+            req.idsOrdenTrabajo(),
+            req.idCuadrilla(),
+            req.fechaEjecucion(),
+            req.motivo(),
+            req.detalle())
         .stream()
         .map(OrdenTrabajoDetalle::de)
         .toList();

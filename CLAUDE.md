@@ -33,6 +33,7 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 - `activos`: Instalacion, Equipo
 - `ot`: Incidente, OrdenTrabajo, Reprogramacion, Adjunto, Organismo, CategoriaFalla, ReglaSLA
+- `reclamos`: Reclamo, MensajeReclamo, FotoReclamo (RF-31, RF-32); canales de mensajería (`CanalMensajeria`: Telegram y simulado) y `MensajeRecibido` (#183); conversación guiada, modelo de IA (`ModeloIA`: Anthropic y simulado) y `UsoModeloIa` (#184); propuesta de categoría e instalación (#185)
 - `planificacion`
 - `inventario`: Material, MovimientoStock
 - `pendientes`
@@ -42,10 +43,10 @@ Monolito modular, con un paquete por módulo bajo `com.ciemsa.sigma`:
 
 Estructura según el módulo (completa donde hay reglas, mínima donde hay altas y consultas):
 
-- `ot`: cuatro capas `api` / `application` / `domain` / `infrastructure`, con los repositorios Spring Data en `infrastructure`.
+- `ot` y `reclamos`: cuatro capas `api` / `application` / `domain` / `infrastructure`, con los repositorios Spring Data en `infrastructure`.
 - Módulos livianos (`activos`, `inventario`, `auditoria`, `administracion`): controller + servicio + entidad JPA + repositorio + DTO (records). Sin `infrastructure`.
 - Solo consultas (`pendientes`, `planificacion`): servicio + controller con consultas de lectura que devuelven DTO.
-- Fuera de `ot`, `infrastructure` solo para adaptadores reales (`AlmacenArchivos`, `LectorPlanilla`).
+- Fuera de `ot` y `reclamos`, `infrastructure` solo para adaptadores reales (`AlmacenArchivos`, `LectorPlanilla`).
 - Un solo modelo: las entidades JPA son el dominio.
 - Entre módulos: llamar al servicio del otro módulo o publicar eventos de Spring en la misma transacción. Referenciar por id al escribir; joins al leer.
 - Los paquetes se crean cuando una historia los necesita, no antes.
@@ -53,10 +54,15 @@ Estructura según el módulo (completa donde hay reglas, mínima donde hay altas
 Reglas del núcleo:
 
 - `EstadoOT` es un enum con comportamiento (patrón State): `PENDIENTE`, `ASIGNADA`, `EN_PROCESO`, `EN_PAUSA`, `CERRADA_TECNICA`, `VALIDADA`, `ANULADA`. Al reanudar, una OT en pausa vuelve al estado anterior a la pausa. Una transición inválida lanza `TransicionInvalidaException`. El vencimiento del SLA es una condición derivada, no un estado.
+- `EstadoReclamo` sigue el mismo patrón: `EN_CONVERSACION`, `POR_REVISAR`, `CONVERTIDO`, `DESCARTADO`, `ABANDONADO`. Una transición inválida lanza `TransicionReclamoInvalidaException`. La recepción es la única acción de la bitácora sin usuario.
 - El vencimiento se calcula con `ReglaSLA.calcularVencimiento`: las reglas son datos. No hardcodear organismos (por ejemplo, MTOP).
 - Inyectar `Clock` en lugar de llamar a `LocalDateTime.now()`. Usar las interfaces `UsuarioActual`, `AlmacenArchivos` y `LectorPlanilla`.
 - El cierre de una OT es idempotente.
 - Bitácora (HU-12, `auditoria`): cada acción crítica publica un evento con `idUsuario` y `ocurridoEn`, y `BitacoraListener` lo mapea a un `RegistroAuditoria` en la misma transacción. Para auditar una acción nueva: publicar su evento y mapearlo en el listener. Nunca contraseñas ni hashes en los valores.
+- Canales de mensajería (#183): cada canal es un adaptador de `CanalMensajeria`, elegido por `CanalReclamo`. Los mensajes se procesan fuera del pedido, en un solo hilo (`ProcesadorMensajes`), y le llegan a la conversación por `ConversacionService`. Nunca una transacción abierta mientras se llama al canal o al modelo de IA. Los repetidos se descartan por `(canal, id_externo)` en `mensaje_recibido`.
+- Conversación (#184): el backend decide qué falta y qué preguntar (`Reclamo.avanzar`); el modelo de IA solo interpreta texto y completa datos que faltan. Nunca decide un paso, devuelve ids ni confirma: lo que menciona se busca en la base. Sin modelo (`sigma.ia.proveedor=ninguno`) todo funciona con preguntas fijas.
+- Modelo de IA (#184): cada proveedor es un adaptador de `ModeloIA`, y se llama solo por `ClienteModelo`, que controla el tope de gasto, corta por tiempo y deja la duración en el log. Quien lo usa (`InterpreteMensajes`, `PropuestaReclamoService`) tapa antes los datos personales y valida después la respuesta. `uso_modelo_ia` guarda cantidades, nunca textos.
+- Propuesta de la IA (#185): al confirmar el reclamo, después del commit y en el hilo de los canales, el modelo elige entre las categorías activas y las instalaciones candidatas; solo se acepta un valor que estaba en lo que se mandó. Es una sugerencia: nunca se aplica sola. Se guarda con `ReclamoRepository.guardarPropuesta`, solo si sigue `POR_REVISAR` y sin subir `version`, para no darle un 409 al Operador; por eso `Reclamo` no lleva `@DynamicUpdate`.
 - La lógica de negocio va en servicios y entidades, nunca en los controllers.
 
 ## Frontend
@@ -68,7 +74,7 @@ Reglas del núcleo:
 - REST bajo `/api/v1`, con recursos en plural y kebab-case (`/api/v1/ordenes`, `/api/v1/mis-ots/pendientes-sin-asignar`). Las acciones son subrecursos con `POST` (`/api/v1/ordenes/{id}/asignar`).
 - Errores con `ProblemDetail`.
 - Listados paginados con `?page&size&sort`, respuesta `PageResponse<T>`, 20 por defecto y máximo 100. Los catálogos chicos no se paginan.
-- Seguridad: Spring Security con sesión por cookie + CSRF.
+- Seguridad: Spring Security con sesión por cookie + CSRF. La única ruta sin sesión ni CSRF es el webhook de Telegram (`POST /api/v1/canales/telegram/webhook`), que se autentica con el header secreto.
 
 ## Base de datos
 
@@ -103,4 +109,5 @@ Reglas del núcleo:
 - `ddl-auto=update` o `create`, y SQL fuera de las migraciones.
 - Credenciales en el código: van en `docker/.env`, que no se sube al repo.
 - Datos reales de CIEMSA en el repo (planillas de instalaciones, IPs, ubicaciones, usuarios): el repositorio es público. Solo datos de prueba.
+- El token de Telegram o la URL de su API (que lleva el token) en un log o en una respuesta. En los logs, tampoco el texto de un mensaje ni el nombre, el teléfono o el id del chat de la persona.
 - Keycloak u otro proveedor de identidad externo (descartado en el anteproyecto).

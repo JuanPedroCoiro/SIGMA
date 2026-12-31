@@ -18,6 +18,7 @@ const SIN_TARJETAS: ResumenInicio = {
   incidentesEnEspera: null,
   incidentesHoy: null,
   otsDeHoy: null,
+  reclamosPorRevisar: null,
 }
 
 /** Abiertas con la fecha límite en [desde, hasta), sin las pausadas por un tercero (no vencen). */
@@ -35,6 +36,8 @@ const contarOts = (estado: string) => base.ordenes.filter((o) => o.estado === es
 const incidentesEnEspera = () =>
   base.incidentes.filter((i) => i.estado === 'EN_ESPERA_TERCERO').length
 
+const reclamosPorRevisar = () => base.reclamos.filter((r) => r.estado === 'POR_REVISAR').length
+
 export const handlersInicio = [
   http.get('/api/v1/inicio/resumen', () => {
     const usuario = usuarioEnSesion()
@@ -50,6 +53,7 @@ export const handlersInicio = [
           porVencer: conLimiteEntre(ahora, ahora + 24 * HORA),
           enPausa: contarOts('EN_PAUSA'),
           incidentesEnEspera: incidentesEnEspera(),
+          reclamosPorRevisar: reclamosPorRevisar(),
         })
       case 'OPERADOR':
         return HttpResponse.json({
@@ -59,6 +63,7 @@ export const handlersInicio = [
           incidentesHoy: base.incidentes.filter(
             (i) => hoyEnMontevideo(new Date(i.creadoEn)) === hoy,
           ).length,
+          reclamosPorRevisar: reclamosPorRevisar(),
         })
       case 'TECNICO':
         return HttpResponse.json({
